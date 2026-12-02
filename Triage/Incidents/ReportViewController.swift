@@ -29,11 +29,11 @@ let pausesExpr = try! NSRegularExpression(pattern: #"(^|\s|, |\. )(uh|um)(\. |, 
 // swiftlint:disable:next type_body_length
 class ReportViewController: BaseViewController, FormBuilder, FormViewControllerDelegate, FormsViewControllerDelegate,
                             LatLngControlDelegate, LicenseScanViewControllerDelegate, LocationViewControllerDelegate,
-                            RecordingFieldDelegate, RecordingViewControllerDelegate, TranscriberDelegate,
+                            RecordingFieldDelegate, RecordingViewControllerDelegate,
+                            RoundRecordButtonDelegate, TranscriberDelegate,
                             CallFacilitiesViewControllerDelegate, CallViewControllerDelegate {
     weak var formScrollView: FormScrollView!
-    weak var commandFooter: CommandFooter!
-    weak var recordButton: RecordButton!
+    weak var recordButton: RoundRecordButton!
     weak var addMedicationButton: PRKit.Button!
     weak var addProcedureButton: PRKit.Button!
     var formInputAccessoryView: UIView!
@@ -81,22 +81,15 @@ class ReportViewController: BaseViewController, FormBuilder, FormViewControllerD
         ])
         self.formScrollView = formScrollView
 
-        let commandFooter = CommandFooter()
-        commandFooter.translatesAutoresizingMaskIntoConstraints = false
-        commandFooter.preservesSuperviewLayoutMargins = true
-        footerView.addSubview(commandFooter)
-        NSLayoutConstraint.activate([
-            commandFooter.topAnchor.constraint(equalTo: footerView.topAnchor),
-            commandFooter.leftAnchor.constraint(equalTo: footerView.leftAnchor),
-            commandFooter.rightAnchor.constraint(equalTo: footerView.rightAnchor),
-            footerView.bottomAnchor.constraint(equalTo: commandFooter.bottomAnchor)
-        ])
-        self.commandFooter = commandFooter
-
-        let recordButton = RecordButton()
+        let recordButton = RoundRecordButton()
         recordButton.translatesAutoresizingMaskIntoConstraints = false
+        recordButton.delegate = self
         recordButton.addTarget(self, action: #selector(recordPressed), for: .touchUpInside)
-        commandFooter.addSubview(recordButton)
+        view.addSubview(recordButton)
+        NSLayoutConstraint.activate([
+            recordButton.rightAnchor.constraint(equalTo: view.rightAnchor, constant: -16),
+            recordButton.bottomAnchor.constraint(equalTo: view.layoutMarginsGuide.bottomAnchor)
+        ])
         self.recordButton = recordButton
 
         formInputAccessoryView = FormInputAccessoryView(rootView: view)
@@ -809,7 +802,7 @@ class ReportViewController: BaseViewController, FormBuilder, FormViewControllerD
     }
 
     func disableEditing() {
-        commandFooter.isHidden = true
+        recordButton.isHidden = true
         triageControl?.updateButton.isEnabled = false
         for view in formScrollView.contentStackView.arrangedSubviews {
             if let view = view as? FormSectionView {
@@ -1591,6 +1584,12 @@ class ReportViewController: BaseViewController, FormBuilder, FormViewControllerD
                 self?.presentAlert(error: error)
             }
         }
+    }
+
+    // MARK: - RoundRecordButtonDelegate
+
+    func recordButton(_ button: RoundRecordButton, willPresent alert: UIAlertController) -> UIViewController {
+        return self
     }
 
     // MARK: - TranscriberDelegate

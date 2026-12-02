@@ -28,6 +28,7 @@
 		4537DCA62AC4ED2D006A8AAB /* ActiveIncidentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4537DCA52AC4ED2D006A8AAB /* ActiveIncidentsView.swift */; };
 		453D7985284D542100DA7E32 /* ReportMapViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 453D7984284D542100DA7E32 /* ReportMapViewController.swift */; };
 		453D7987284D5DA400DA7E32 /* SceneMapViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 453D7986284D5DA400DA7E32 /* SceneMapViewController.swift */; };
+		453F9ED630C09D1300B47FCE /* RoundRecordButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 453F9ED530C09D0C00B47FCE /* RoundRecordButton.swift */; };
 		454096A824452CEA00AEE53E /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 454096A724452CEA00AEE53E /* AppSettings.swift */; };
 		454A020B2589E48A00B83D36 /* WebSocket+Extensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 454A020A2589E48A00B83D36 /* WebSocket+Extensions.swift */; };
 		454A8BC62B994EB0003C82D6 /* TransportViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 454A8BC52B994EB0003C82D6 /* TransportViewController.swift */; };
@@ -232,6 +233,7 @@
 		4537DCA52AC4ED2D006A8AAB /* ActiveIncidentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveIncidentsView.swift; sourceTree = "<group>"; };
 		453D7984284D542100DA7E32 /* ReportMapViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportMapViewController.swift; sourceTree = "<group>"; };
 		453D7986284D5DA400DA7E32 /* SceneMapViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneMapViewController.swift; sourceTree = "<group>"; };
+		453F9ED530C09D0C00B47FCE /* RoundRecordButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoundRecordButton.swift; sourceTree = "<group>"; };
 		454096A724452CEA00AEE53E /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		454A020A2589E48A00B83D36 /* WebSocket+Extensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WebSocket+Extensions.swift"; sourceTree = "<group>"; };
 		454A8BC52B994EB0003C82D6 /* TransportViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransportViewController.swift; sourceTree = "<group>"; };
@@ -612,6 +614,7 @@
 				451F9DC5291ECF8700B5E73A /* NavigationController.swift */,
 				45E35A3724F06A8E005A8059 /* RecordButton.swift */,
 				451F9DC9291ED09F00B5E73A /* RoundImageView.swift */,
+				453F9ED530C09D0C00B47FCE /* RoundRecordButton.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -974,6 +977,7 @@
 				45C207DE2BA0CB9100150184 /* ReunifyViewController.swift in Sources */,
 				45D422C32B94FB2300E75D7E /* RegionAgency.swift in Sources */,
 				4537DCA62AC4ED2D006A8AAB /* ActiveIncidentsView.swift in Sources */,
+				453F9ED630C09D1300B47FCE /* RoundRecordButton.swift in Sources */,
 				458CA0CA276D73570065F324 /* SNOMEDKeyboardSource.swift in Sources */,
 				45EED6A33065E03A00168C33 /* SceneDelegate.swift in Sources */,
 				45C9DAA427D57EE40003B44B /* ApiClient.swift in Sources */,
