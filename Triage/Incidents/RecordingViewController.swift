@@ -17,6 +17,7 @@ import TranscriptionKitAWS
     @objc optional func recordingViewController(_ vc: RecordingViewController, didFinishRecording fileId: String, fileURL: URL,
                                                 duration: TimeInterval, formattedDuration: String)
     @objc optional func recordingViewController(_ vc: RecordingViewController, didThrowError error: Error)
+    @objc optional func recordingViewControllerDidCancel(_ vc: RecordingViewController)
 }
 
 class RecordingViewController: UIViewController, TranscriberDelegate {
@@ -32,6 +33,7 @@ class RecordingViewController: UIViewController, TranscriberDelegate {
 
     private var transcriber: Transcriber!
     private var barHeightConstraints: [NSLayoutConstraint] = []
+    private var isCancelled = false
 
     init() {
         super.init(nibName: nil, bundle: nil)
@@ -179,8 +181,9 @@ class RecordingViewController: UIViewController, TranscriberDelegate {
     }
 
     @objc func cancelPressed(_ sender: Any) {
+        isCancelled = true
         transcriber.stopRecording()
-        dismissAnimated()
+        delegate?.recordingViewControllerDidCancel?(self)
     }
 
     @objc func stopPressed(_ sender: Any) {
@@ -198,6 +201,7 @@ class RecordingViewController: UIViewController, TranscriberDelegate {
     }
 
     func transcriberDidFailToRecord(_ transcriber: TranscriptionKit.Transcriber, error: any Error) {
+        guard !isCancelled else { return }
         delegate?.recordingViewController?(self, didThrowError: error)
     }
 
@@ -211,6 +215,7 @@ class RecordingViewController: UIViewController, TranscriberDelegate {
     }
 
     func transcriberDidRecord(_ transcriber: TranscriptionKit.Transcriber, seconds: TimeInterval, data: [Float]) {
+        guard !isCancelled else { return }
         timeLabel.text = seconds.asTimeIntervalString()
         // decimate the data into number of bars samples
         let barCount = barHeightConstraints.count
@@ -243,11 +248,13 @@ class RecordingViewController: UIViewController, TranscriberDelegate {
 
     func transcriberDidRecognize(_ transcriber: TranscriptionKit.Transcriber, text: String,
                                  fileId: String, transcriptId: String, metadata: [String: Any], isFinal: Bool) {
+        guard !isCancelled else { return }
         delegate?.recordingViewController?(self, didRecognizeText: text, fileId: fileId, transcriptId: transcriptId,
                                            metadata: metadata, isFinal: isFinal)
     }
 
     func transcriberDidFinishRecognition(_ transcriber: Transcriber, error: Error?) {
+        guard !isCancelled else { return }
         delegate?.recordingViewController?(self, didFinishRecording: transcriber.fileId, fileURL: transcriber.fileURL,
                                            duration: transcriber.recordingLength,
                                            formattedDuration: transcriber.recordingLength.asTimeIntervalString())

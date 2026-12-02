@@ -92,6 +92,8 @@ class ReportViewController: BaseViewController, FormBuilder, FormViewControllerD
         ])
         self.recordButton = recordButton
 
+        formScrollView.contentInset.bottom = 126
+
         formInputAccessoryView = FormInputAccessoryView(rootView: view)
 
         var formSectionView = formScrollView.addSection()
@@ -467,14 +469,14 @@ class ReportViewController: BaseViewController, FormBuilder, FormViewControllerD
     override func keyboardWillShow(_ notification: Notification) {
         guard let frame = notification.userInfo?["UIKeyboardFrameEndUserInfoKey"] as? CGRect, frame.height > 0 else { return }
         if !isKeyboardShowing {
-            footerView.isHidden = true
+            recordButton.isHidden = true
         }
         super.keyboardWillShow(notification)
     }
 
     override func keyboardDidHide(_ notification: Notification) {
         super.keyboardDidHide(notification)
-        showFooter()
+        recordButton.isHidden = false
     }
 
     func observeReport() {
@@ -1571,6 +1573,7 @@ class ReportViewController: BaseViewController, FormBuilder, FormViewControllerD
             newReport.files.append(file)
             AppRealm.uploadFile(fileURL: fileURL)
             addRecordingField(i, target: newReport)
+            recordingsSection.updateLayout()
         }
     }
 
@@ -1584,6 +1587,16 @@ class ReportViewController: BaseViewController, FormBuilder, FormViewControllerD
                 self?.presentAlert(error: error)
             }
         }
+    }
+
+    func recordingViewControllerDidCancel(_ vc: RecordingViewController) {
+        newReport?.narrative?.text = narrativeText
+        let formField = formComponents["narrative.text"]
+        formField?.attributeValue = newReport?.narrative?.text as NSObject?
+        // TODO: restore all modified fields
+        self.refreshFormFieldsAndControls()
+        self.updateFormFieldVisibility()
+        dismissAnimated()
     }
 
     // MARK: - RoundRecordButtonDelegate
