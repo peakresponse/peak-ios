@@ -15,11 +15,9 @@ import UIKit
     @objc optional func formViewController(_ vc: FormViewController, didDelete signatures: [Signature])
 }
 
-class FormViewController: BaseViewController, FormBuilder, KeyboardAwareScrollViewController, CheckboxDelegate {
-    @IBOutlet weak var commandHeader: CommandHeader!
-    @IBOutlet weak var scrollView: UIScrollView!
-    @IBOutlet weak var scrollViewBottomConstraint: NSLayoutConstraint!
-    @IBOutlet weak var containerView: UIStackView!
+class FormViewController: BaseViewController, FormBuilder, CheckboxDelegate {
+    weak var commandHeader: CommandHeader!
+    weak var formScrollView: FormScrollView!
 
     weak var delegate: FormViewControllerDelegate?
 
@@ -33,6 +31,8 @@ class FormViewController: BaseViewController, FormBuilder, KeyboardAwareScrollVi
     // swiftlint:disable:next function_body_length
     override func viewDidLoad() {
         super.viewDidLoad()
+
+        view.backgroundColor = .background
 
         let commandHeader = CommandHeader()
         commandHeader.translatesAutoresizingMaskIntoConstraints = false
@@ -48,34 +48,18 @@ class FormViewController: BaseViewController, FormBuilder, KeyboardAwareScrollVi
         ])
         self.commandHeader = commandHeader
 
-        let scrollView = UIScrollView()
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.backgroundColor = .background
-        mainView.addSubview(scrollView)
-        let scrollViewBottomConstraint = scrollView.bottomAnchor.constraint(equalTo: mainView.bottomAnchor)
+        let formScrollView = FormScrollView()
+        formScrollView.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(formScrollView)
         NSLayoutConstraint.activate([
-            scrollView.topAnchor.constraint(equalTo: mainView.topAnchor),
-            scrollView.leftAnchor.constraint(equalTo: mainView.leftAnchor),
-            scrollView.rightAnchor.constraint(equalTo: mainView.rightAnchor),
-            scrollViewBottomConstraint
+            formScrollView.frameLayoutGuide.topAnchor.constraint(equalTo: contentView.topAnchor),
+            formScrollView.frameLayoutGuide.leftAnchor.constraint(equalTo: mainView.leftAnchor),
+            formScrollView.frameLayoutGuide.rightAnchor.constraint(equalTo: mainView.rightAnchor),
+            formScrollView.frameLayoutGuide.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            formScrollView.contentStackView.leftAnchor.constraint(equalTo: contentView.leftAnchor),
+            formScrollView.contentStackView.rightAnchor.constraint(equalTo: contentView.rightAnchor)
         ])
-        self.scrollView = scrollView
-        self.scrollViewBottomConstraint = scrollViewBottomConstraint
-
-        let containerView = UIStackView()
-        containerView.translatesAutoresizingMaskIntoConstraints = false
-        containerView.axis = .vertical
-        containerView.alignment = .fill
-        containerView.distribution = .fill
-        containerView.spacing = 0
-        scrollView.addSubview(containerView)
-        NSLayoutConstraint.activate([
-            containerView.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
-            containerView.leftAnchor.constraint(equalTo: contentView.leftAnchor),
-            containerView.rightAnchor.constraint(equalTo: contentView.rightAnchor),
-            scrollView.contentLayoutGuide.bottomAnchor.constraint(equalTo: containerView.bottomAnchor)
-        ])
-        self.containerView = containerView
+        self.formScrollView = formScrollView
 
         commandHeader.leftBarButtonItem = navigationItem.leftBarButtonItem
         if isEditing {
@@ -87,14 +71,15 @@ class FormViewController: BaseViewController, FormBuilder, KeyboardAwareScrollVi
 
         formInputAccessoryView = FormInputAccessoryView(rootView: view)
 
-        var (section, cols, colA, colB) = newSection()
-        var header: UIView
+        var formSectionView = formScrollView.addSection()
         var tag = 1
 
-        header = newHeader(form.title ?? "")
-        section.addArrangedSubview(header)
-        section.addArrangedSubview(newText(form.body ?? ""))
-        containerView.addArrangedSubview(section)
+        formSectionView.addHeader(text: form.title ?? "")
+
+        var textLabel: UILabel!
+        textLabel = newText(form.body ?? "")
+        textLabel.formGridSpan = 2
+        formSectionView.formGridView.addArrangedSubview(textLabel)
 
         var reasons: [NemsisValue] = []
         if let reasonsData = form.reasons {
@@ -122,12 +107,12 @@ class FormViewController: BaseViewController, FormBuilder, KeyboardAwareScrollVi
         var signatureIndex = 0
         if let signaturesData = form.signatures {
             for signatureData in signaturesData {
-                (section, cols, colA, colB) = newSection()
-                header = newHeader(signatureData["title"] as? String ?? "")
-                section.addArrangedSubview(header)
+                formSectionView = formScrollView.addSection()
+                formSectionView.addHeader(text: signatureData["title"] as? String ?? "")
                 if let body = signatureData["body"] as? String {
-                    section.addArrangedSubview(newText(body))
-                    section.addArrangedSubview(newVerticalSpacer())
+                    textLabel = newText(body)
+                    textLabel.formGridSpan = 2
+                    formSectionView.formGridView.addArrangedSubview(textLabel)
                 }
                 tag = (signatureIndex + 1) * 1000
                 let signatureField = SignatureField()
@@ -135,6 +120,7 @@ class FormViewController: BaseViewController, FormBuilder, KeyboardAwareScrollVi
                 signatureField.attributeKey = "signatures[\(signatureIndex)].file"
                 signatureField.source = report
                 signatureField.tag = tag
+                signatureField.formGridSpan = 2
                 tag += 1
                 formComponents[signatureField.attributeKey ?? ""] = signatureField
                 if let fileUrl = report.signatures[signatureIndex].fileUrl {
@@ -144,43 +130,58 @@ class FormViewController: BaseViewController, FormBuilder, KeyboardAwareScrollVi
                         }
                     }
                 }
-                colA.addArrangedSubview(signatureField)
+                formSectionView.formGridView.addArrangedSubview(signatureField)
+
+                var textField: PRKit.TextField!
                 if let types = signatureData["types"] as? [String], types.count > 1 {
                     let keyboardSource = EnumKeyboardSource<SignatureType>()
                     keyboardSource.filtered = types.map({ SignatureType(rawValue: $0) ?? .other })
-                    addTextField(source: report, attributeKey: "signatures[\(signatureIndex)].typeOfPerson", attributeType: .single(keyboardSource), tag: &tag, to: colA)
+                    textField = newTextField(source: report,
+                                             attributeKey: "signatures[\(signatureIndex)].typeOfPerson",
+                                             attributeType: .single(keyboardSource),
+                                             tag: &tag)
+                    formComponents["signatures[\(signatureIndex)].typeOfPerson"] = textField
+                    formSectionView.formGridView.addArrangedSubview(textField)
                 }
-                addTextField(source: report, attributeKey: "signatures[\(signatureIndex)].status",
-                             attributeType: .single(EnumKeyboardSource<SignatureStatus>()), tag: &tag, to: colB)
-                addTextField(source: report, attributeKey: "signatures[\(signatureIndex)].dateTime",
-                             attributeType: .datetime, tag: &tag, to: colB)
-                addTextField(source: report, attributeKey: "signatures[\(signatureIndex)].typeOfPatientRepresentative",
-                             attributeType: .single(EnumKeyboardSource<SignatureTypeOfPatientRepresentative>()), tag: &tag, to: colA)
-                addTextField(source: report, attributeKey: "signatures[\(signatureIndex)].firstName", tag: &tag, to: colA)
-                addTextField(source: report, attributeKey: "signatures[\(signatureIndex)].lastName", tag: &tag, to: colA)
-                section.addArrangedSubview(cols)
-                containerView.addArrangedSubview(section)
+                textField = newTextField(source: report,
+                                         attributeKey: "signatures[\(signatureIndex)].status",
+                                         attributeType: .single(EnumKeyboardSource<SignatureStatus>()),
+                                         tag: &tag)
+                formComponents["signatures[\(signatureIndex)].status"] = textField
+                formSectionView.formGridView.addArrangedSubview(textField)
+
+                textField = newTextField(source: report,
+                                         attributeKey: "signatures[\(signatureIndex)].dateTime",
+                                         attributeType: .datetime,
+                                         tag: &tag)
+                formComponents["signatures[\(signatureIndex)].dateTime"] = textField
+                formSectionView.formGridView.addArrangedSubview(textField)
+
+                textField = newTextField(source: report,
+                                         attributeKey: "signatures[\(signatureIndex)].typeOfPatientRepresentative",
+                                         attributeType: .single(EnumKeyboardSource<SignatureTypeOfPatientRepresentative>()),
+                                         tag: &tag)
+                formComponents["signatures[\(signatureIndex)].typeOfPatientRepresentative"] = textField
+                formSectionView.formGridView.addArrangedSubview(textField)
+
+                textField = newTextField(source: report,
+                                         attributeKey: "signatures[\(signatureIndex)].firstName",
+                                         tag: &tag)
+                textField.formGridBreak = true
+                formComponents["signatures[\(signatureIndex)].firstName"] = textField
+                formSectionView.formGridView.addArrangedSubview(textField)
+
+                textField = newTextField(source: report,
+                                         attributeKey: "signatures[\(signatureIndex)].lastName",
+                                         tag: &tag)
+                formComponents["signatures[\(signatureIndex)].lastName"] = textField
+                formSectionView.formGridView.addArrangedSubview(textField)
+
                 signatureIndex += 1
             }
         }
         updateFormFieldVisibility()
         setEditing(isEditing, animated: false)
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        for formField in formComponents.values {
-            formField.updateStyle()
-        }
-    }
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        registerForKeyboardNotifications(self)
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        unregisterFromKeyboardNotifications()
     }
 
     override func setEditing(_ editing: Bool, animated: Bool) {
@@ -244,6 +245,7 @@ class FormViewController: BaseViewController, FormBuilder, KeyboardAwareScrollVi
                 formField.isHidden = signature.typeOfPerson == nil || signature.typeOfPerson == SignatureType.patient.rawValue
             }
         }
+        formScrollView.updateLayout()
     }
 
     // MARK: - CheckboxDelegate
