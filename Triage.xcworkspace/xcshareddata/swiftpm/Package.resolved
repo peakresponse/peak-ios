@@ -159,8 +159,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/peakresponse/peak-ios-prkit.git",
       "state" : {
-        "branch" : "dev",
-        "revision" : "37a56512b5d833066fa0de538c05fcd30a87562b"
+        "branch" : "command-footer",
+        "revision" : "7d7a54bae784d18779791b4f29bb579861ff511c"
       }
     },
     {

@@ -1432,7 +1432,7 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/peakresponse/peak-ios-prkit.git";
 			requirement = {
-				branch = dev;
+				branch = "command-footer";
 				kind = branch;
 			};
 		};
