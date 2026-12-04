@@ -15,11 +15,9 @@ protocol LocationViewControllerDelegate: AnyObject {
     func locationViewControllerDidChange(_ vc: LocationViewController)
 }
 
-class LocationViewController: UIViewController, FormBuilder, KeyboardAwareScrollViewController, LocationHelperDelegate {
-    @IBOutlet weak var commandHeader: CommandHeader!
-    @IBOutlet weak var scrollView: UIScrollView!
-    @IBOutlet weak var scrollViewBottomConstraint: NSLayoutConstraint!
-    @IBOutlet weak var containerView: UIStackView!
+class LocationViewController: BaseViewController, FormBuilder, LocationHelperDelegate {
+    weak var commandHeader: CommandHeader!
+    weak var formScrollView: FormScrollView!
 
     var formInputAccessoryView: UIView!
     var formComponents: [String: PRKit.FormComponent] = [:]
@@ -43,7 +41,34 @@ class LocationViewController: UIViewController, FormBuilder, KeyboardAwareScroll
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        scrollView.backgroundColor = .background
+        view.backgroundColor = .background
+
+        let commandHeader = CommandHeader()
+        commandHeader.translatesAutoresizingMaskIntoConstraints = false
+        commandHeader.preservesSuperviewLayoutMargins = true
+        headerView.addSubview(commandHeader)
+        NSLayoutConstraint.activate([
+            commandHeader.topAnchor.constraint(equalTo: headerView.topAnchor),
+            commandHeader.leftAnchor.constraint(equalTo: headerView.leftAnchor),
+            commandHeader.rightAnchor.constraint(equalTo: headerView.rightAnchor),
+            commandHeader.contentView.leftAnchor.constraint(equalTo: contentView.leftAnchor),
+            commandHeader.contentView.rightAnchor.constraint(equalTo: contentView.rightAnchor),
+            headerView.bottomAnchor.constraint(equalTo: commandHeader.bottomAnchor)
+        ])
+        self.commandHeader = commandHeader
+
+        let formScrollView = FormScrollView()
+        formScrollView.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(formScrollView)
+        NSLayoutConstraint.activate([
+            formScrollView.frameLayoutGuide.topAnchor.constraint(equalTo: contentView.topAnchor),
+            formScrollView.frameLayoutGuide.leftAnchor.constraint(equalTo: mainView.leftAnchor),
+            formScrollView.frameLayoutGuide.rightAnchor.constraint(equalTo: mainView.rightAnchor),
+            formScrollView.frameLayoutGuide.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            formScrollView.contentStackView.leftAnchor.constraint(equalTo: contentView.leftAnchor),
+            formScrollView.contentStackView.rightAnchor.constraint(equalTo: contentView.rightAnchor)
+        ])
+        self.formScrollView = formScrollView
 
         if let leftBarButtonItem = navigationItem.leftBarButtonItem {
             commandHeader.leftBarButtonItem = leftBarButtonItem
@@ -77,44 +102,34 @@ class LocationViewController: UIViewController, FormBuilder, KeyboardAwareScroll
         }
         setGeocodeButton()
 
-        if traitCollection.horizontalSizeClass == .regular {
-            NSLayoutConstraint.activate([
-                containerView.widthAnchor.constraint(equalToConstant: 690)
-            ])
-        } else {
-            NSLayoutConstraint.activate([
-                containerView.leftAnchor.constraint(equalTo: view.leftAnchor, constant: 20),
-                containerView.rightAnchor.constraint(equalTo: view.rightAnchor, constant: -20)
-            ])
-        }
-
         formInputAccessoryView = FormInputAccessoryView(rootView: view)
 
-        let (section, cols, colA, colB) = newSection()
+        let formSectionView = formScrollView.addSection()
         var tag = 1
 
-        addTextField(source: scene, attributeKey: "address1", keyboardType: .default, tag: &tag, to: colA)
-        addTextField(source: scene, attributeKey: "address2", keyboardType: .default, tag: &tag, to: colB)
-        addTextField(source: scene, attributeKey: "zip", keyboardType: .numbersAndPunctuation, tag: &tag, to: colA)
-        addTextField(source: scene, attributeKey: "cityId",
-                     attributeType: .custom(CityKeyboard()),
-                     tag: &tag, to: colA)
-        addTextField(source: scene, attributeKey: "stateId",
-                     attributeType: .custom(SearchKeyboard(source: StateKeyboardSource(), isMultiSelect: false)),
-                     tag: &tag, to: colB)
+        var textField = newTextField(source: scene, attributeKey: "address1", keyboardType: .default, tag: &tag)
+        formComponents["address1"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
 
-        section.addArrangedSubview(cols)
-        containerView.addArrangedSubview(section)
-    }
+        textField = newTextField(source: scene, attributeKey: "address2", keyboardType: .default, tag: &tag)
+        formComponents["address2"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
 
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        registerForKeyboardNotifications(self)
-    }
+        textField = newTextField(source: scene, attributeKey: "cityId", attributeType: .custom(CityKeyboard()), tag: &tag)
+        formComponents["cityId"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
 
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        unregisterFromKeyboardNotifications()
+        textField = newTextField(source: scene, attributeKey: "stateId",
+                                 attributeType: .custom(SearchKeyboard(source: StateKeyboardSource(), isMultiSelect: false)),
+                                 tag: &tag)
+        formComponents["stateId"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: scene, attributeKey: "zip", keyboardType: .numbersAndPunctuation, tag: &tag)
+        formComponents["zip"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        formScrollView.updateLayout()
     }
 
     @objc func backPressed() {

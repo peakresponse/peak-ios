@@ -14,7 +14,7 @@ protocol TriageCounterCellDelegate: AnyObject {
 }
 
 class TriageCounterCell: UICollectionViewCell {
-    @IBOutlet weak var counterControl: CounterControl!
+    weak var counterControl: CounterControl!
 
     weak var delegate: TriageCounterCellDelegate?
 
@@ -22,15 +22,45 @@ class TriageCounterCell: UICollectionViewCell {
         didSet { updatePriority() }
     }
 
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        commonInit()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func commonInit() {
+        let counterControl = CounterControl()
+        counterControl.translatesAutoresizingMaskIntoConstraints = false
+        counterControl.addTarget(self, action: #selector(counterValueChanged(_:)), for: .valueChanged)
+        contentView.addSubview(counterControl)
+        NSLayoutConstraint.activate([
+            counterControl.topAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.topAnchor),
+            counterControl.leftAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.leftAnchor),
+            counterControl.rightAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.rightAnchor),
+            counterControl.bottomAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.bottomAnchor)
+        ])
+        self.counterControl = counterControl
+    }
+
     override func preferredLayoutAttributesFitting(_ layoutAttributes: UICollectionViewLayoutAttributes) -> UICollectionViewLayoutAttributes {
         let attributes = super.preferredLayoutAttributesFitting(layoutAttributes)
-        var frame = attributes.frame
-        if traitCollection.horizontalSizeClass == .compact {
-            frame.size.width = UIScreen.main.bounds.width - 40
-        } else {
-            frame.size.width = 340
+        var view = superview
+        while !(view?.isKind(of: UICollectionView.self) ?? true) {
+            view = view?.superview
         }
-        attributes.frame = frame
+        if let collectionView = view as? UICollectionView,
+           let delegate = collectionView.delegate as? UICollectionViewDelegateFlowLayout,
+           let inset = delegate.collectionView?(collectionView, layout: collectionView.collectionViewLayout, insetForSectionAt: 1) {
+            let bounds = collectionView.bounds
+            attributes.frame.size.width = bounds.size.width - inset.left - inset.right
+            if priority != nil && traitCollection.horizontalSizeClass == .regular,
+               let layout = (view as? UICollectionView)?.collectionViewLayout as? UICollectionViewFlowLayout {
+                attributes.frame.size.width = floor((attributes.frame.size.width - layout.minimumInteritemSpacing) / 2)
+            }
+        }
         return attributes
     }
 
@@ -61,7 +91,7 @@ class TriageCounterCell: UICollectionViewCell {
         }
     }
 
-    @IBAction func counterValueChanged(_ sender: CounterControl) {
+    @objc func counterValueChanged(_ sender: CounterControl) {
         delegate?.counterCell(self, didChange: sender.count, for: priority)
     }
 }

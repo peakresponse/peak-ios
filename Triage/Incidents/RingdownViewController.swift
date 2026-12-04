@@ -18,18 +18,16 @@ protocol RingdownViewControllerDelegate: AnyObject {
 }
 
 // swiftlint:disable:next type_body_length
-class RingdownViewController: UIViewController, CheckboxDelegate, FormBuilder, KeyboardAwareScrollViewController,
+class RingdownViewController: BaseViewController, CheckboxDelegate, FormBuilder,
                               RingdownFacilityViewDelegate, RingdownStatusViewDelegate, AgoraRtmClientDelegate, CallViewControllerDelegate {
-    @IBOutlet weak var scrollView: UIScrollView!
-    @IBOutlet weak var scrollViewBottomConstraint: NSLayoutConstraint!
-    @IBOutlet weak var containerView: UIStackView!
-    @IBOutlet weak var commandFooter: CommandFooter!
-    @IBOutlet weak var actionButton: PRKit.Button!
-    @IBOutlet weak var activityIndicatorView: UIActivityIndicatorView!
+    weak var formScrollView: FormScrollView!
+    weak var commandFooter: CommandFooter!
+    weak var actionButton: PRKit.Button!
+    weak var activityIndicatorView: UIActivityIndicatorView!
 
-    @IBOutlet weak var checkboxesView: UIStackView!
-    @IBOutlet weak var code2Checkbox: Checkbox!
-    @IBOutlet weak var code3Checkbox: Checkbox!
+    weak var checkboxesView: UIStackView!
+    weak var code2Checkbox: Checkbox!
+    weak var code3Checkbox: Checkbox!
     var codeCheckboxes: [Checkbox]!
     var emergencyServiceResponseType: RingdownEmergencyServiceResponseType? {
         if code2Checkbox.isChecked {
@@ -39,8 +37,8 @@ class RingdownViewController: UIViewController, CheckboxDelegate, FormBuilder, K
         }
         return nil
     }
-    @IBOutlet weak var stableCheckbox: Checkbox!
-    @IBOutlet weak var unstableCheckbox: Checkbox!
+    weak var stableCheckbox: Checkbox!
+    weak var unstableCheckbox: Checkbox!
     var stabilityCheckboxes: [Checkbox]!
     var stableIndicator: Bool? {
         if stableCheckbox.isChecked {
@@ -51,11 +49,11 @@ class RingdownViewController: UIViewController, CheckboxDelegate, FormBuilder, K
         return nil
     }
 
-    weak var facilitiesSection: FormSection!
+    weak var facilitiesSection: FormSectionView!
     var facilityViews: [RingdownFacilityView] = []
 
     weak var ringdownStatusView: RingdownStatusView!
-    weak var ringdownSection: FormSection!
+    weak var ringdownSection: FormSectionView!
 
     var formInputAccessoryView: UIView!
     var formComponents: [String: PRKit.FormComponent] = [:]
@@ -83,44 +81,193 @@ class RingdownViewController: UIViewController, CheckboxDelegate, FormBuilder, K
         rtmKit = nil
     }
 
+    // swiftlint:disable:next function_body_length
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        scrollView.backgroundColor = .background
+        view.backgroundColor = .background
 
-        if report.ringdownId == nil {
-            activityIndicatorView.stopAnimating()
+        let formScrollView = FormScrollView()
+        formScrollView.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(formScrollView)
+        NSLayoutConstraint.activate([
+            formScrollView.frameLayoutGuide.topAnchor.constraint(equalTo: contentView.topAnchor),
+            formScrollView.frameLayoutGuide.leftAnchor.constraint(equalTo: mainView.leftAnchor),
+            formScrollView.frameLayoutGuide.rightAnchor.constraint(equalTo: mainView.rightAnchor),
+            formScrollView.frameLayoutGuide.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            formScrollView.contentStackView.leftAnchor.constraint(equalTo: contentView.leftAnchor),
+            formScrollView.contentStackView.rightAnchor.constraint(equalTo: contentView.rightAnchor)
+        ])
+        self.formScrollView = formScrollView
+
+        footerView.isHidden = true
+
+        let commandFooter = CommandFooter()
+        commandFooter.translatesAutoresizingMaskIntoConstraints = false
+        commandFooter.preservesSuperviewLayoutMargins = true
+        footerView.addSubview(commandFooter)
+        NSLayoutConstraint.activate([
+            commandFooter.topAnchor.constraint(equalTo: footerView.topAnchor),
+            commandFooter.leftAnchor.constraint(equalTo: footerView.leftAnchor),
+            commandFooter.rightAnchor.constraint(equalTo: footerView.rightAnchor),
+            footerView.bottomAnchor.constraint(equalTo: commandFooter.bottomAnchor)
+        ])
+        self.commandFooter = commandFooter
+
+        let actionButton = PRKit.Button()
+        actionButton.translatesAutoresizingMaskIntoConstraints = false
+        actionButton.style = .primary
+        actionButton.addTarget(self, action: #selector(actionPressed), for: .touchUpInside)
+        commandFooter.addSubview(actionButton)
+        self.actionButton = actionButton
+
+        let activityIndicatorView = UIActivityIndicatorView(style: .large)
+        activityIndicatorView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(activityIndicatorView)
+        NSLayoutConstraint.activate([
+            activityIndicatorView.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
+            activityIndicatorView.centerYAnchor.constraint(equalTo: contentView.centerYAnchor)
+        ])
+        self.activityIndicatorView = activityIndicatorView
+        if report.ringdownId != nil {
+            activityIndicatorView.startAnimating()
         }
+
+        let checkboxesView = UIStackView()
+        checkboxesView.translatesAutoresizingMaskIntoConstraints = false
+        checkboxesView.alignment = .top
+        checkboxesView.distribution = .fillEqually
+        checkboxesView.spacing = 0
+        self.checkboxesView = checkboxesView
+
+        var checkboxView = UIView()
+        checkboxView.translatesAutoresizingMaskIntoConstraints = false
+        checkboxesView.addArrangedSubview(checkboxView)
+
+        var label = UILabel()
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.font = .h4SemiBold
+        label.textColor = .base500
+        label.text = "RingdownViewController.urgency".localized
+        checkboxView.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.topAnchor.constraint(equalTo: checkboxView.topAnchor, constant: 16),
+            label.leftAnchor.constraint(equalTo: checkboxView.leftAnchor),
+            label.rightAnchor.constraint(lessThanOrEqualTo: checkboxView.rightAnchor)
+        ])
+
+        let code2Checkbox = Checkbox()
+        code2Checkbox.translatesAutoresizingMaskIntoConstraints = false
+        code2Checkbox.delegate = self
+        code2Checkbox.isRadioButton = true
+        code2Checkbox.labelText = "RingdownViewController.urgency.code2".localized
+        checkboxView.addSubview(code2Checkbox)
+        NSLayoutConstraint.activate([
+            code2Checkbox.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 12),
+            code2Checkbox.leftAnchor.constraint(equalTo: label.leftAnchor),
+            code2Checkbox.rightAnchor.constraint(equalTo: checkboxView.rightAnchor, constant: -20)
+        ])
+        self.code2Checkbox = code2Checkbox
+
+        let code3Checkbox = Checkbox()
+        code3Checkbox.translatesAutoresizingMaskIntoConstraints = false
+        code3Checkbox.delegate = self
+        code3Checkbox.isRadioButton = true
+        code3Checkbox.labelText = "RingdownViewController.urgency.code3".localized
+        checkboxView.addSubview(code3Checkbox)
+        NSLayoutConstraint.activate([
+            code3Checkbox.topAnchor.constraint(equalTo: code2Checkbox.bottomAnchor, constant: 12),
+            code3Checkbox.leftAnchor.constraint(equalTo: code2Checkbox.leftAnchor),
+            code3Checkbox.rightAnchor.constraint(equalTo: code2Checkbox.rightAnchor),
+            checkboxView.bottomAnchor.constraint(equalTo: code3Checkbox.bottomAnchor, constant: 12)
+        ])
+        self.code3Checkbox = code3Checkbox
+
+        checkboxView = UIView()
+        checkboxView.translatesAutoresizingMaskIntoConstraints = false
+        checkboxesView.addArrangedSubview(checkboxView)
+
+        let vr = PixelRuleView()
+        vr.translatesAutoresizingMaskIntoConstraints = false
+        vr.left = true
+        vr.bottom = false
+        vr.widthAnchor.constraint(equalToConstant: 1).isActive = true
+        checkboxesView.addSubview(vr)
+        NSLayoutConstraint.activate([
+            vr.topAnchor.constraint(equalTo: checkboxView.topAnchor, constant: 16),
+            vr.leftAnchor.constraint(equalTo: checkboxView.leftAnchor),
+            vr.bottomAnchor.constraint(equalTo: checkboxView.bottomAnchor)
+        ])
+
+        label = UILabel()
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.font = .h4SemiBold
+        label.textColor = .base500
+        label.text = "RingdownViewController.stability".localized
+        checkboxView.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.topAnchor.constraint(equalTo: checkboxView.topAnchor, constant: 16),
+            label.leftAnchor.constraint(equalTo: checkboxView.leftAnchor, constant: 16),
+            label.rightAnchor.constraint(lessThanOrEqualTo: checkboxView.rightAnchor)
+        ])
+
+        let stableCheckbox = Checkbox()
+        stableCheckbox.translatesAutoresizingMaskIntoConstraints = false
+        stableCheckbox.delegate = self
+        stableCheckbox.isRadioButton = true
+        stableCheckbox.labelText = "RingdownViewController.stability.stable".localized
+        checkboxView.addSubview(stableCheckbox)
+        NSLayoutConstraint.activate([
+            stableCheckbox.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 12),
+            stableCheckbox.leftAnchor.constraint(equalTo: label.leftAnchor),
+            stableCheckbox.rightAnchor.constraint(equalTo: checkboxView.rightAnchor, constant: -20)
+        ])
+        self.stableCheckbox = stableCheckbox
+
+        let unstableCheckbox = Checkbox()
+        unstableCheckbox.translatesAutoresizingMaskIntoConstraints = false
+        unstableCheckbox.delegate = self
+        unstableCheckbox.isRadioButton = true
+        unstableCheckbox.labelText = "RingdownViewController.stability.unstable".localized
+        checkboxView.addSubview(unstableCheckbox)
+        NSLayoutConstraint.activate([
+            unstableCheckbox.topAnchor.constraint(equalTo: stableCheckbox.bottomAnchor, constant: 12),
+            unstableCheckbox.leftAnchor.constraint(equalTo: stableCheckbox.leftAnchor),
+            unstableCheckbox.rightAnchor.constraint(equalTo: stableCheckbox.rightAnchor),
+            checkboxView.bottomAnchor.constraint(equalTo: unstableCheckbox.bottomAnchor, constant: 12)
+        ])
+        self.unstableCheckbox = unstableCheckbox
 
         codeCheckboxes = [code2Checkbox, code3Checkbox]
         stabilityCheckboxes = [stableCheckbox, unstableCheckbox]
 
-        var (section, cols, colA, colB) = newSection()
-        colA.spacing = 0
-        colB.spacing = 0
-        section.isHidden = report.ringdownId != nil
-        section.addArrangedSubview(checkboxesView)
-
         let hr = PixelRuleView()
         hr.translatesAutoresizingMaskIntoConstraints = false
-        hr.heightAnchor.constraint(equalToConstant: 1).isActive = true
-        section.addArrangedSubview(hr)
+        checkboxesView.addSubview(hr)
+        NSLayoutConstraint.activate([
+            hr.leftAnchor.constraint(equalTo: checkboxesView.leftAnchor),
+            hr.rightAnchor.constraint(equalTo: checkboxesView.rightAnchor),
+            hr.bottomAnchor.constraint(equalTo: checkboxesView.bottomAnchor),
+            hr.heightAnchor.constraint(equalToConstant: 1)
+        ])
 
-        section.addArrangedSubview(cols)
-        containerView.addArrangedSubview(section)
-        self.facilitiesSection = section
+        var formSectionView = formScrollView.addSection()
+        formSectionView.isHidden = report.ringdownId != nil
+        formSectionView.insertArrangedSubview(checkboxesView, at: 0)
+        self.facilitiesSection = formSectionView
 
-        (section, cols, colA, colB) = newSection()
-        section.isHidden = true
-        section.addArrangedSubview(cols)
+        formSectionView = formScrollView.addSection()
+        formSectionView.isHidden = true
         let ringdownStatusView = RingdownStatusView()
         ringdownStatusView.delegate = self
-        colA.addArrangedSubview(ringdownStatusView)
+        ringdownStatusView.formGridSpan = 2
+        formSectionView.formGridView.addArrangedSubview(ringdownStatusView)
         self.ringdownStatusView = ringdownStatusView
-        containerView.addArrangedSubview(section)
-        self.ringdownSection = section
+        self.ringdownSection = formSectionView
 
-        formInputAccessoryView = FormInputAccessoryView(rootView: containerView)
+        formScrollView.updateLayout()
+
+        formInputAccessoryView = FormInputAccessoryView(rootView: view)
 
         let realm = REDRealm.open()
         results = realm.objects(HospitalStatusUpdate.self)
@@ -182,13 +329,17 @@ class RingdownViewController: UIViewController, CheckboxDelegate, FormBuilder, K
         facilityView.selectButton.isEnabled = isEditing
         facilityViews.append(facilityView)
 
-        let col = ((update.sortSequenceNumber ?? 1) - 1).isMultiple(of: 2) ? facilitiesSection.colA : facilitiesSection.colB
-        col?.addArrangedSubview(facilityView)
-
         let hr = PixelRuleView()
         hr.translatesAutoresizingMaskIntoConstraints = false
-        hr.heightAnchor.constraint(equalToConstant: 1).isActive = true
-        col?.addArrangedSubview(hr)
+        facilityView.addSubview(hr)
+        NSLayoutConstraint.activate([
+            hr.leftAnchor.constraint(equalTo: facilityView.leftAnchor),
+            hr.rightAnchor.constraint(equalTo: facilityView.rightAnchor),
+            hr.bottomAnchor.constraint(equalTo: facilityView.bottomAnchor),
+            hr.heightAnchor.constraint(equalToConstant: 1)
+        ])
+
+        facilitiesSection.formGridView.addArrangedSubview(facilityView)
     }
 
     func didObserveRealmChanges(_ changes: RealmCollectionChange<Results<HospitalStatusUpdate>>) {
@@ -198,6 +349,7 @@ class RingdownViewController: UIViewController, CheckboxDelegate, FormBuilder, K
                 for update in results {
                     addNewFacilityView(for: update)
                 }
+                formScrollView.updateLayout()
             }
         case .update(let results, _, let insertions, let modifications):
             for index in insertions {
@@ -208,6 +360,7 @@ class RingdownViewController: UIViewController, CheckboxDelegate, FormBuilder, K
                 let update = results[index]
                 facilityViews[index].update(from: update)
             }
+            formScrollView.updateLayout()
         case .error(let error):
             presentAlert(error: error)
         }
@@ -230,16 +383,6 @@ class RingdownViewController: UIViewController, CheckboxDelegate, FormBuilder, K
         }
     }
 
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        registerForKeyboardNotifications(self)
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        unregisterFromKeyboardNotifications()
-    }
-
     override func setEditing(_ editing: Bool, animated: Bool) {
         super.setEditing(editing, animated: animated)
         if editing {
@@ -255,7 +398,7 @@ class RingdownViewController: UIViewController, CheckboxDelegate, FormBuilder, K
             ringdownStatusView.cancelButton.isEnabled = true
             ringdownStatusView.redirectButton.isEnabled = true
         } else {
-            hideCommandFooter()
+            hideFooter()
             for checkbox in codeCheckboxes {
                 checkbox.isEnabled = false
             }
@@ -270,31 +413,18 @@ class RingdownViewController: UIViewController, CheckboxDelegate, FormBuilder, K
         }
     }
 
-    func showCommandFooter() {
-        commandFooter.isHidden = false
-        let inset = UIEdgeInsets(top: 0, left: 0, bottom: commandFooter.frame.height, right: 0)
-        scrollView.contentInset = inset
-        scrollView.scrollIndicatorInsets = inset
-    }
-
-    func hideCommandFooter() {
-        commandFooter.isHidden = true
-        scrollView.contentInset = .zero
-        scrollView.scrollIndicatorInsets = .zero
-    }
-
     func showRingdown() {
         guard let ringdown = ringdown else { return }
         ringdownStatusView.update(from: ringdown)
         facilitiesSection.isHidden = true
         ringdownSection.isHidden = false
         if isEditing {
-            showCommandFooter()
+            showFooter()
         }
         activityIndicatorView.stopAnimating()
         let timestamps = ringdown.timestamps
         if timestamps[RingdownStatus.returnedToService.rawValue] != nil {
-            hideCommandFooter()
+            hideFooter()
         } else if timestamps[RingdownStatus.offloaded.rawValue] != nil {
             actionButton.setTitle("Button.returnToService".localized, for: .normal)
         } else if timestamps[RingdownStatus.arrived.rawValue] != nil {
@@ -310,7 +440,7 @@ class RingdownViewController: UIViewController, CheckboxDelegate, FormBuilder, K
             facilityView.isSelected = false
         }
         facilitiesSection.isHidden = false
-        hideCommandFooter()
+        hideFooter()
     }
 
     func validateRingdown() {
@@ -418,7 +548,7 @@ class RingdownViewController: UIViewController, CheckboxDelegate, FormBuilder, K
         }
     }
 
-    @IBAction func actionPressed() {
+    @objc func actionPressed() {
         if let ringdown = ringdown {
             let timestamps = ringdown.timestamps
             commandFooter.isLoading = true
@@ -516,17 +646,16 @@ class RingdownViewController: UIViewController, CheckboxDelegate, FormBuilder, K
             for facilityView in facilityViews {
                 facilityView.isSelected = facilityView == view
             }
-            scrollView.scrollRectToVisible(view.convert(view.bounds, to: scrollView), animated: true)
         }
     }
 
     func ringdownFacilityView(_ view: RingdownFacilityView, didChangeEta eta: String?) {
         if let eta = eta, Int(eta) != nil {
             actionButton.setTitle("Button.sendRingdown".localized, for: .normal)
-            showCommandFooter()
+            showFooter()
             validateRingdown()
         } else {
-            hideCommandFooter()
+            hideFooter()
         }
     }
 

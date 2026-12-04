@@ -36,9 +36,9 @@ private class CountRow: UIView {
         label.textColor = .labelText
         addSubview(label)
         NSLayoutConstraint.activate([
-            label.topAnchor.constraint(equalTo: topAnchor),
-            label.leftAnchor.constraint(equalTo: leftAnchor),
-            label.rightAnchor.constraint(equalTo: rightAnchor)
+            label.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
+            label.leftAnchor.constraint(equalTo: safeAreaLayoutGuide.leftAnchor),
+            label.rightAnchor.constraint(equalTo: safeAreaLayoutGuide.rightAnchor)
         ])
         self.label = label
 
@@ -50,9 +50,9 @@ private class CountRow: UIView {
         addSubview(stackView)
         NSLayoutConstraint.activate([
             stackView.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 4),
-            stackView.leftAnchor.constraint(equalTo: leftAnchor),
-            stackView.rightAnchor.constraint(equalTo: rightAnchor),
-            bottomAnchor.constraint(equalTo: stackView.bottomAnchor)
+            stackView.leftAnchor.constraint(equalTo: safeAreaLayoutGuide.leftAnchor),
+            stackView.rightAnchor.constraint(equalTo: safeAreaLayoutGuide.rightAnchor),
+            safeAreaLayoutGuide.bottomAnchor.constraint(equalTo: stackView.bottomAnchor)
         ])
         self.stackView = stackView
 
@@ -121,8 +121,8 @@ class TransportFacilityCollectionViewCell: UICollectionViewCell {
         checkbox.label.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         contentView.addSubview(checkbox)
         NSLayoutConstraint.activate([
-            checkbox.leftAnchor.constraint(equalTo: contentView.leftAnchor, constant: 20),
-            checkbox.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 16)
+            checkbox.leftAnchor.constraint(equalTo: contentView.leftAnchor),
+            checkbox.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12)
         ])
         self.checkbox = checkbox
 
@@ -133,10 +133,10 @@ class TransportFacilityCollectionViewCell: UICollectionViewCell {
         stackView.alignment = .fill
         contentView.addSubview(stackView)
         NSLayoutConstraint.activate([
-            stackView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 20),
-            stackView.leftAnchor.constraint(equalTo: checkbox.rightAnchor, constant: 12),
-            stackView.rightAnchor.constraint(equalTo: contentView.rightAnchor, constant: -20),
-            stackView.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor, constant: -20)
+            stackView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 16),
+            stackView.leftAnchor.constraint(equalTo: checkbox.rightAnchor, constant: 4),
+            stackView.rightAnchor.constraint(equalTo: contentView.rightAnchor),
+            stackView.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor, constant: -16)
         ])
 
         let facilityLabel = UILabel()
@@ -148,41 +148,34 @@ class TransportFacilityCollectionViewCell: UICollectionViewCell {
         stackView.addArrangedSubview(facilityLabel)
         self.facilityLabel = facilityLabel
 
-        for labelText in ["TransportFacilityCollectionViewCell.row.capacity".localized, "TransportFacilityCollectionViewCell.row.transported".localized, "TransportFacilityCollectionViewCell.row.available".localized] {
+        for labelText in ["TransportFacilityCollectionViewCell.row.capacity".localized,
+                          "TransportFacilityCollectionViewCell.row.transported".localized,
+                          "TransportFacilityCollectionViewCell.row.available".localized] {
             let row = CountRow()
             row.label.text = labelText
             stackView.addArrangedSubview(row)
             rows.append(row)
         }
         rows.last?.isHighlighted = true
-
-        let hr = UIView()
-        hr.translatesAutoresizingMaskIntoConstraints = false
-        hr.backgroundColor = .disabledBorder
-        contentView.addSubview(hr)
-        NSLayoutConstraint.activate([
-            hr.leftAnchor.constraint(equalTo: contentView.leftAnchor),
-            hr.rightAnchor.constraint(equalTo: contentView.rightAnchor),
-            hr.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
-            hr.heightAnchor.constraint(equalToConstant: 2)
-        ])
-    }
-
-    override func prepareForReuse() {
-        super.prepareForReuse()
-        calculatedSize = nil
     }
 
     override func preferredLayoutAttributesFitting(_ layoutAttributes: UICollectionViewLayoutAttributes) -> UICollectionViewLayoutAttributes {
-        if calculatedSize == nil {
-            if traitCollection.horizontalSizeClass == .regular {
-                calculatedSize = CGSize(width: 372, height: 276)
-            } else {
-                calculatedSize = CGSize(width: superview?.frame.width ?? 375, height: 276)
+        let attributes = super.preferredLayoutAttributesFitting(layoutAttributes)
+        var view = superview
+        while !(view?.isKind(of: UICollectionView.self) ?? true) {
+            view = view?.superview
+        }
+        if let collectionView = view as? UICollectionView,
+           let delegate = collectionView.delegate as? UICollectionViewDelegateFlowLayout,
+           let inset = delegate.collectionView?(collectionView, layout: collectionView.collectionViewLayout, insetForSectionAt: 0) {
+            let bounds = collectionView.bounds
+            attributes.frame.size.width = bounds.size.width - inset.left - inset.right
+            if traitCollection.horizontalSizeClass == .regular,
+               let layout = (view as? UICollectionView)?.collectionViewLayout as? UICollectionViewFlowLayout {
+                attributes.frame.size.width = floor((attributes.frame.size.width - layout.minimumInteritemSpacing) / 2)
             }
         }
-        layoutAttributes.size = calculatedSize ?? .zero
-        return layoutAttributes
+        return attributes
     }
 
     func configure(from regionFacility: RegionFacility?, index: Int, isSelected: Bool) {

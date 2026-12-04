@@ -9,12 +9,12 @@
 import UIKit
 import PRKit
 internal import RealmSwift
-import AlignedCollectionViewFlowLayout
 
 class ReportsViewController: SceneViewController, ReportsCountsHeaderViewDelegate,
-                             UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
-    @IBOutlet weak var collectionView: UICollectionView!
-    @IBOutlet weak var addButton: RoundButton!
+                             UITableViewDataSource, UITableViewDelegate {
+    weak var reportsCountsHeaderView: ReportsCountsHeaderView?
+    weak var tableView: UITableView!
+    weak var addButton: RoundButton!
 
     var incident: Incident?
     var scene: Scene?
@@ -24,10 +24,14 @@ class ReportsViewController: SceneViewController, ReportsCountsHeaderViewDelegat
     var filteredResults: Results<Report>?
     var notificationToken: NotificationToken?
 
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
+    override init() {
+        super.init()
         tabBarItem.title = "TabBarItem.treat".localized
         tabBarItem.image = UIImage(named: "Treat", in: PRKitBundle.instance, compatibleWith: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
     }
 
     deinit {
@@ -43,30 +47,79 @@ class ReportsViewController: SceneViewController, ReportsCountsHeaderViewDelegat
             isMCI = scene?.isMCI ?? false
         }
 
+        view.backgroundColor = .background
+
+        let commandHeader = CommandHeader()
+        commandHeader.translatesAutoresizingMaskIntoConstraints = false
+        commandHeader.preservesSuperviewLayoutMargins = true
+        commandHeader.delegate = self
+        commandHeader.searchFieldDelegate = self
+        headerView.addSubview(commandHeader)
+        NSLayoutConstraint.activate([
+            commandHeader.topAnchor.constraint(equalTo: headerView.topAnchor),
+            commandHeader.leftAnchor.constraint(equalTo: headerView.leftAnchor),
+            commandHeader.rightAnchor.constraint(equalTo: headerView.rightAnchor),
+            commandHeader.contentView.leftAnchor.constraint(equalTo: contentView.leftAnchor),
+            commandHeader.contentView.rightAnchor.constraint(equalTo: contentView.rightAnchor),
+            headerView.bottomAnchor.constraint(equalTo: commandHeader.bottomAnchor)
+        ])
+        self.commandHeader = commandHeader
+
+        if isMCI {
+            let reportsCountsHeaderView = ReportsCountsHeaderView()
+            reportsCountsHeaderView.translatesAutoresizingMaskIntoConstraints = false
+            reportsCountsHeaderView.delegate = self
+            contentView.addSubview(reportsCountsHeaderView)
+            NSLayoutConstraint.activate([
+                reportsCountsHeaderView.topAnchor.constraint(equalTo: contentView.topAnchor),
+                reportsCountsHeaderView.leftAnchor.constraint(equalTo: contentView.leftAnchor),
+                reportsCountsHeaderView.rightAnchor.constraint(equalTo: contentView.rightAnchor)
+            ])
+            self.reportsCountsHeaderView = reportsCountsHeaderView
+        }
+
         let refreshControl = UIRefreshControl()
         refreshControl.addTarget(self, action: #selector(refresh), for: .valueChanged)
-        collectionView.refreshControl = refreshControl
 
-        collectionView.backgroundColor = .background
-        let layout = collectionView.collectionViewLayout as? UICollectionViewFlowLayout
-        if let layout = layout {
-            layout.minimumLineSpacing = 0
-            layout.minimumInteritemSpacing = 0
-            layout.sectionHeadersPinToVisibleBounds = true
-        }
+        let tableView = TableView()
+        tableView.translatesAutoresizingMaskIntoConstraints = false
+        tableView.backgroundColor = .background
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.refreshControl = refreshControl
+        tableView.register(ReportTableViewCell.self, forCellReuseIdentifier: "Report")
+        contentView.addSubview(tableView)
+        NSLayoutConstraint.activate([
+            tableView.topAnchor.constraint(equalTo: isMCI ? reportsCountsHeaderView!.bottomAnchor : contentView.topAnchor),
+            tableView.leftAnchor.constraint(equalTo: mainView.leftAnchor),
+            tableView.rightAnchor.constraint(equalTo: mainView.rightAnchor),
+            tableView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
+        ])
+        self.tableView = tableView
+
+        let addButton = RoundButton(frame: CGRect(x: 0, y: 0, width: 94, height: 94))
+        addButton.translatesAutoresizingMaskIntoConstraints = false
+        addButton.setTitle("Button.addPatient".localized, for: .normal)
+        addButton.addTarget(self, action: #selector(addPressed(_:)), for: .touchUpInside)
+        view.addSubview(addButton)
+        NSLayoutConstraint.activate([
+            addButton.widthAnchor.constraint(equalToConstant: 94),
+            addButton.heightAnchor.constraint(equalToConstant: 94),
+            addButton.rightAnchor.constraint(equalTo: view.rightAnchor, constant: -16),
+            addButton.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16)
+        ])
+        self.addButton = addButton
 
         if isMCI {
             initSceneCommandHeader()
-            collectionView.register(ReportsCountsHeaderView.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "Counts")
             if scene?.isResponder(userId: AppSettings.userId) ?? false {
                 showAddButton()
             }
-            collectionView.register(TransportReportCollectionViewCell.self, forCellWithReuseIdentifier: "Report")
         } else {
             addButton.isHidden = true
             commandHeader.isSearchHidden = true
-            commandHeader.leftBarButtonItem = UIBarButtonItem(title: "Button.done".localized, style: .plain, target: self, action: #selector(dismissAnimated))
-            collectionView.register(ReportCollectionViewCell.self, forCellWithReuseIdentifier: "Report")
+            commandHeader.leftBarButtonItem = UIBarButtonItem(title: "Button.done".localized, style: .plain,
+                                                              target: self, action: #selector(dismissAnimated))
         }
 
         performQuery()
@@ -84,28 +137,15 @@ class ReportsViewController: SceneViewController, ReportsCountsHeaderViewDelegat
 
     func showAddButton() {
         addButton.isHidden = false
-        var contentInset = collectionView.contentInset
-        contentInset.bottom = addButton.frame.height
-        collectionView.contentInset = contentInset
+        var contentInset = tableView.contentInset
+        contentInset.bottom = addButton.frame.height + 32
+        tableView.contentInset = contentInset
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         if incident == nil, isBeingPresented {
             presentNewReport(incident: nil, animated: false)
-        }
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        if traitCollection.horizontalSizeClass == .regular {
-            if let layout = collectionView.collectionViewLayout as? UICollectionViewFlowLayout {
-                var sectionInset = layout.sectionInset
-                let inset = max(0, (collectionView.frame.width - 744) / 2)
-                sectionInset.left = inset
-                sectionInset.right = inset
-                layout.sectionInset = sectionInset
-            }
         }
     }
 
@@ -148,42 +188,36 @@ class ReportsViewController: SceneViewController, ReportsCountsHeaderViewDelegat
 
     @objc func refresh() {
         guard let incident = incident else { return }
-        collectionView.refreshControl?.beginRefreshing()
-        collectionView.setContentOffset(CGPoint(x: 0, y: -(collectionView.refreshControl?.frame.size.height ?? 0)), animated: true)
+        tableView.refreshControl?.beginRefreshing()
         AppRealm.getReports(incident: incident) { [weak self] (_, error) in
-            guard let self = self else { return }
+            guard let self else { return }
             if let error = error {
                 print(error)
             }
-            self.collectionView.refreshControl?.endRefreshing()
+            self.tableView.refreshControl?.endRefreshing()
         }
     }
 
     func didObserveRealmChanges(_ changes: RealmCollectionChange<Results<Report>>) {
         switch changes {
         case .initial:
-            collectionView.reloadData()
+            tableView.reloadData()
         case .update(_, let deletions, let insertions, let modifications):
-            collectionView.performBatchUpdates({
-                self.collectionView.deleteItems(at: deletions.map { IndexPath(row: $0, section: 0) })
-                self.collectionView.insertItems(at: insertions.map { IndexPath(row: $0, section: 0) })
-                self.collectionView.reloadItems(at: modifications.map { IndexPath(row: $0, section: 0) })
+            tableView.performBatchUpdates({
+                self.tableView.deleteRows(at: deletions.map { IndexPath(row: $0, section: 0) }, with: .automatic)
+                self.tableView.insertRows(at: insertions.map { IndexPath(row: $0, section: 0) }, with: .automatic)
+                self.tableView.reloadRows(at: modifications.map { IndexPath(row: $0, section: 0) }, with: .automatic)
             }, completion: nil)
-            if let headerView = collectionView.supplementaryView(forElementKind: UICollectionView.elementKindSectionHeader, at: IndexPath(row: 0, section: 0)) as? ReportsCountsHeaderView {
-                headerView.configure(from: results)
-            }
+            reportsCountsHeaderView?.configure(from: results)
         case .error(let error):
             presentAlert(error: error)
         }
     }
 
-    @IBAction
-    func addPressed(_ sender: RoundButton) {
+    @objc func addPressed(_ sender: RoundButton) {
         if isMCI {
-            let vc = UIStoryboard(name: "Incidents", bundle: nil).instantiateViewController(withIdentifier: "Scan")
-            if let vc = vc as? ScanViewController {
-                vc.incident = incident
-            }
+            let vc = ScanViewController()
+            vc.incident = incident
             presentAnimated(vc)
         } else {
             presentNewReport(incident: incident)
@@ -220,59 +254,38 @@ class ReportsViewController: SceneViewController, ReportsCountsHeaderViewDelegat
         performQuery()
     }
 
-    // MARK: - UICollectionViewDataSource
+    // MARK: - UITableViewDataSource
 
-    func numberOfSections(in collectionView: UICollectionView) -> Int {
+    func numberOfSections(in tableView: UITableView) -> Int {
         return 1
     }
 
-    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         return filteredResults?.count ?? 0
     }
 
-    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
-        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "Report", for: indexPath)
-        if let cell = cell as? ReportCollectionViewCell {
-            cell.configure(report: filteredResults?[indexPath.row], index: indexPath.row)
-        } else if let cell = cell as? TransportReportCollectionViewCell {
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: "Report", for: indexPath)
+        if let cell = cell as? ReportTableViewCell {
             cell.configure(report: filteredResults?[indexPath.row], index: indexPath.row, selected: false)
             cell.checkbox.isHidden = true
         }
         return cell
     }
 
-    func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String, at indexPath: IndexPath) -> UICollectionReusableView {
-        let headerView = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: "Counts", for: indexPath)
-        if let headerView = headerView as? ReportsCountsHeaderView {
-            headerView.delegate = self
-            headerView.configure(from: results)
+    func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
+        if let cell = cell as? ReportTableViewCell {
+            cell.constrain(to: contentView)
         }
-        return headerView
     }
 
-    // MARK: - UICollectionViewDelegate
+    // MARK: - UITableViewDelegete
 
-    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         if let report = filteredResults?[indexPath.row] {
             presentReport(report: report, animated: true) {
-                collectionView.deselectItem(at: indexPath, animated: false)
+                tableView.deselectRow(at: indexPath, animated: false)
             }
         }
-    }
-
-    // MARK: - UICollectionViewDelegateFlowLayout
-
-    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
-        if traitCollection.horizontalSizeClass == .regular {
-            return CGSize(width: 372, height: isMCI ? 125 : 160)
-        }
-        return CGSize(width: view.frame.width, height: isMCI ? 125 : 160)
-    }
-
-    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, referenceSizeForHeaderInSection section: Int) -> CGSize {
-        if isMCI {
-            return CGSize(width: 0, height: 118)
-        }
-        return .zero
     }
 }

@@ -14,11 +14,9 @@ import UIKit
     @objc optional func responderViewControllerDidSave(_ vc: ResponderViewController)
 }
 
-class ResponderViewController: UIViewController, FormBuilder, KeyboardAwareScrollViewController, CheckboxDelegate {
-    @IBOutlet weak var commandHeader: CommandHeader!
-    @IBOutlet weak var scrollView: UIScrollView!
-    @IBOutlet weak var scrollViewBottomConstraint: NSLayoutConstraint!
-    @IBOutlet weak var containerView: UIStackView!
+class ResponderViewController: BaseViewController, FormBuilder, CheckboxDelegate {
+    weak var commandHeader: CommandHeader!
+    weak var formScrollView: FormScrollView!
 
     var rightBarButtonItem: UIBarButtonItem!
 
@@ -34,84 +32,101 @@ class ResponderViewController: UIViewController, FormBuilder, KeyboardAwareScrol
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        scrollView.backgroundColor = .background
+        view.backgroundColor = .background
+
+        let commandHeader = CommandHeader()
+        commandHeader.translatesAutoresizingMaskIntoConstraints = false
+        commandHeader.preservesSuperviewLayoutMargins = true
+        headerView.addSubview(commandHeader)
+        NSLayoutConstraint.activate([
+            commandHeader.topAnchor.constraint(equalTo: headerView.topAnchor),
+            commandHeader.leftAnchor.constraint(equalTo: headerView.leftAnchor),
+            commandHeader.rightAnchor.constraint(equalTo: headerView.rightAnchor),
+            commandHeader.contentView.leftAnchor.constraint(equalTo: contentView.leftAnchor),
+            commandHeader.contentView.rightAnchor.constraint(equalTo: contentView.rightAnchor),
+            headerView.bottomAnchor.constraint(equalTo: commandHeader.bottomAnchor)
+        ])
+        self.commandHeader = commandHeader
+
+        let formScrollView = FormScrollView()
+        formScrollView.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(formScrollView)
+        NSLayoutConstraint.activate([
+            formScrollView.frameLayoutGuide.topAnchor.constraint(equalTo: contentView.topAnchor),
+            formScrollView.frameLayoutGuide.leftAnchor.constraint(equalTo: mainView.leftAnchor),
+            formScrollView.frameLayoutGuide.rightAnchor.constraint(equalTo: mainView.rightAnchor),
+            formScrollView.frameLayoutGuide.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            formScrollView.contentStackView.leftAnchor.constraint(equalTo: contentView.leftAnchor),
+            formScrollView.contentStackView.rightAnchor.constraint(equalTo: contentView.rightAnchor)
+        ])
+        self.formScrollView = formScrollView
 
         rightBarButtonItem = UIBarButtonItem(title: "Button.done".localized, style: .done, target: self, action: #selector(donePressed))
 
         commandHeader.leftBarButtonItem = navigationItem.leftBarButtonItem
         commandHeader.rightBarButtonItem = rightBarButtonItem
 
-        if traitCollection.horizontalSizeClass == .regular {
-            NSLayoutConstraint.activate([
-                containerView.widthAnchor.constraint(equalToConstant: 690)
-            ])
-        } else {
-            NSLayoutConstraint.activate([
-                containerView.leftAnchor.constraint(equalTo: view.leftAnchor, constant: 20),
-                containerView.rightAnchor.constraint(equalTo: view.rightAnchor, constant: -20)
-            ])
-        }
+        let formSectionView = formScrollView.addSection()
 
         formInputAccessoryView = FormInputAccessoryView(rootView: view)
-
-        let (section, cols, colA, colB) = newSection()
         var tag = 1
 
-        addTextField(source: responder, attributeKey: "agency",
-                     attributeType: .single(AgencyKeyboardSource()), tag: &tag, to: colA)
-        addTextField(source: responder, attributeKey: "unitNumber",
-                     attributeType: .integer, tag: &tag, to: colB)
-        addTextField(source: responder, attributeKey: "callSign",
-                     attributeType: .text, tag: &tag, to: colB)
+        var textField = newTextField(source: responder,
+                                     attributeKey: "agency",
+                                     attributeType: .single(AgencyKeyboardSource()),
+                                     tag: &tag)
+        textField.formGridSpan = 2
+        formComponents["agency"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+        textField = newTextField(source: responder,
+                                 attributeKey: "unitNumber",
+                                 attributeType: .integer,
+                                 tag: &tag)
+        formComponents["unitNumber"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+        textField = newTextField(source: responder,
+                                 attributeKey: "callSign",
+                                 attributeType: .text,
+                                 tag: &tag)
+        formComponents["callSign"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
 
         let stackView = UIStackView()
+        stackView.translatesAutoresizingMaskIntoConstraints = false
         stackView.axis = .horizontal
         stackView.distribution = .fillEqually
         stackView.alignment = .top
 
         var radioGroup = newRadioGroup(source: responder, attributeKey: "status")
-        radioGroup.addRadioButton(labelText: "Responder.status.arrived".localized, value: true as NSObject)
-        radioGroup.addRadioButton(labelText: "Responder.status.enroute".localized, value: false as NSObject)
+        radioGroup.addRadioButton(labelText: "Responder.status.arrived".localized,
+                                  value: true as NSObject)
+        radioGroup.addRadioButton(labelText: "Responder.status.enroute".localized,
+                                  value: false as NSObject)
         stackView.addArrangedSubview(radioGroup)
         formComponents["status"] = radioGroup
 
         radioGroup = newRadioGroup(source: responder, attributeKey: "capability")
         radioGroup.isDeselectable = true
-        radioGroup.addRadioButton(labelText: "Responder.capability.2207015".localized, value: ResponseUnitTransportAndEquipmentCapability.groundTransportAls.rawValue as NSObject)
-        radioGroup.addRadioButton(labelText: "Responder.capability.2207017".localized, value: ResponseUnitTransportAndEquipmentCapability.groundTransportBls.rawValue as NSObject)
+        radioGroup.addRadioButton(labelText: "Responder.capability.2207015".localized,
+                                  value: ResponseUnitTransportAndEquipmentCapability.groundTransportAls.rawValue as NSObject)
+        radioGroup.addRadioButton(labelText: "Responder.capability.2207017".localized,
+                                  value: ResponseUnitTransportAndEquipmentCapability.groundTransportBls.rawValue as NSObject)
         stackView.addArrangedSubview(radioGroup)
         formComponents["capability"] = radioGroup
 
-        colA.addArrangedSubview(stackView)
+        formSectionView.formGridView.addArrangedSubview(stackView)
 
         let doneButton = newButton(title: "Button.done".localized)
+        doneButton.translatesAutoresizingMaskIntoConstraints = false
         doneButton.size = .medium
         doneButton.addTarget(self, action: #selector(donePressed), for: .touchUpInside)
-        colB.addArrangedSubview(UIView())
-        colB.addArrangedSubview(doneButton)
         self.doneButton = doneButton
 
-        section.addArrangedSubview(cols)
+        formSectionView.formGridView.addArrangedSubview(doneButton)
 
-        containerView.addArrangedSubview(section)
+        formScrollView.updateLayout()
+
         setEditing(isEditing, animated: false)
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        for formField in formComponents.values {
-            formField.updateStyle()
-        }
-    }
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        registerForKeyboardNotifications(self)
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        unregisterFromKeyboardNotifications()
     }
 
     override func setEditing(_ editing: Bool, animated: Bool) {

@@ -6,7 +6,6 @@
 //  Copyright © 2024 Francis Li. All rights reserved.
 //
 
-import AlignedCollectionViewFlowLayout
 import Foundation
 import PRKit
 internal import RealmSwift
@@ -20,10 +19,13 @@ import UIKit
 }
 
 class TransportFacilitiesViewController: UIViewController, TransportCartViewController, PRKit.FormFieldDelegate,
-                                         UICollectionViewDataSource, UICollectionViewDelegate {
-    @IBOutlet weak var stackView: UIStackView!
-    @IBOutlet weak var collectionView: UICollectionView!
-    @IBOutlet weak var transportButton: PRKit.RoundButton!
+                                         UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
+    weak var contentView: UIView!
+    weak var stackView: UIStackView!
+    weak var collectionView: UICollectionView!
+    weak var transportButton: PRKit.RoundButton!
+
+    var stackViewConstraints: [NSLayoutConstraint] = []
 
     weak var delegate: TransportFacilitiesViewControllerDelegate?
     var cart: TransportCart?
@@ -42,25 +44,62 @@ class TransportFacilitiesViewController: UIViewController, TransportCartViewCont
         super.viewDidLoad()
 
         view.backgroundColor = .background
-        collectionView.backgroundColor = .background
 
-        transportButton.titleLabel?.font = UIFont(name: "Barlow-SemiBold", size: 18) ?? .boldSystemFont(ofSize: 18)
-
-        let layout = AlignedCollectionViewFlowLayout(horizontalAlignment: .left, verticalAlignment: .top)
-        layout.estimatedItemSize = CGSize(width: 372, height: 276)
-        layout.minimumLineSpacing = 0
-        layout.minimumInteritemSpacing = 0
-        collectionView.setCollectionViewLayout(layout, animated: false)
-
-        var contentInset = collectionView.contentInset
-        contentInset.bottom += transportButton.frame.height
-        collectionView.contentInset = contentInset
+        let stackView = UIStackView()
+        stackView.translatesAutoresizingMaskIntoConstraints = false
+        stackView.axis = .vertical
+        stackView.alignment = .fill
+        stackView.distribution = .fill
+        stackView.spacing = 6
+        view.addSubview(stackView)
+        NSLayoutConstraint.activate([
+            stackView.topAnchor.constraint(equalTo: view.topAnchor),
+            stackView.leftAnchor.constraint(equalTo: view.leftAnchor, constant: 20),
+            stackView.rightAnchor.constraint(equalTo: view.rightAnchor, constant: -20)
+        ])
+        self.stackView = stackView
 
         let refreshControl = UIRefreshControl()
         refreshControl.addTarget(self, action: #selector(refresh), for: .valueChanged)
-        collectionView.refreshControl = refreshControl
 
+        let layout = UICollectionViewFlowLayout()
+        layout.estimatedItemSize = UICollectionViewFlowLayout.automaticSize
+        layout.minimumLineSpacing = 0
+        layout.minimumInteritemSpacing = 32
+
+        let collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        collectionView.translatesAutoresizingMaskIntoConstraints = false
+        collectionView.backgroundColor = .background
+        collectionView.dataSource = self
+        collectionView.delegate = self
+        collectionView.refreshControl = refreshControl
         collectionView.register(TransportFacilityCollectionViewCell.self, forCellWithReuseIdentifier: "Facility")
+        view.addSubview(collectionView)
+        NSLayoutConstraint.activate([
+            collectionView.topAnchor.constraint(equalTo: stackView.bottomAnchor, constant: 6),
+            collectionView.leftAnchor.constraint(equalTo: view.leftAnchor),
+            collectionView.rightAnchor.constraint(equalTo: view.rightAnchor),
+            collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        self.collectionView = collectionView
+
+        let transportButton = RoundButton(frame: CGRect(x: 0, y: 0, width: 94, height: 94))
+        transportButton.translatesAutoresizingMaskIntoConstraints = false
+        transportButton.titleLabel?.font = UIFont(name: "Barlow-SemiBold", size: 18) ?? .boldSystemFont(ofSize: 18)
+        transportButton.setTitle("Button.transport".localized, for: .normal)
+        transportButton.addTarget(self, action: #selector(transportPressed(_:)), for: .touchUpInside)
+        view.addSubview(transportButton)
+        NSLayoutConstraint.activate([
+            transportButton.widthAnchor.constraint(equalToConstant: 94),
+            transportButton.heightAnchor.constraint(equalToConstant: 94),
+            transportButton.rightAnchor.constraint(equalTo: view.rightAnchor, constant: -16),
+            transportButton.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16)
+        ])
+        self.transportButton = transportButton
+
+        var contentInset = collectionView.contentInset
+        contentInset.bottom += transportButton.frame.height + 32
+        collectionView.contentInset = contentInset
 
         // query for Report to populate Transported counts
         reportsNotificationToken?.invalidate()
@@ -80,6 +119,16 @@ class TransportFacilitiesViewController: UIViewController, TransportCartViewCont
         }
 
         isEditing = incident?.scene?.isResponder(userId: AppSettings.userId) ?? false
+    }
+
+    func constrain(to view: UIView) {
+        NSLayoutConstraint.deactivate(stackViewConstraints)
+        stackViewConstraints.removeAll()
+        stackViewConstraints.append(contentsOf: [
+            stackView.leftAnchor.constraint(equalTo: view.leftAnchor),
+            stackView.rightAnchor.constraint(equalTo: view.rightAnchor)
+        ])
+        NSLayoutConstraint.activate(stackViewConstraints)
     }
 
     override func setEditing(_ editing: Bool, animated: Bool) {
@@ -191,8 +240,7 @@ class TransportFacilitiesViewController: UIViewController, TransportCartViewCont
         transportButton.isEnabled = cart.reports.count > 0 && cart.responder != nil && cart.facility != nil
     }
 
-    @IBAction
-    func transportPressed(_ sender: RoundButton) {
+    @objc func transportPressed(_ sender: RoundButton) {
         delegate?.transportFacilitiesViewControllerDidPressTransport?(self)
     }
 
@@ -253,5 +301,16 @@ class TransportFacilitiesViewController: UIViewController, TransportCartViewCont
             guard let cart = cart else { return }
             transportButton.isEnabled = cart.reports.count > 0 && cart.responder != nil && cart.facility != nil
         }
+    }
+
+    // MARK: - UICollectionViewDelegateFlowLayout
+
+    func collectionView(_ collectionView: UICollectionView,
+                        layout collectionViewLayout: UICollectionViewLayout,
+                        insetForSectionAt section: Int) -> UIEdgeInsets {
+        var insets: UIEdgeInsets = .zero
+        insets.left = contentView.frame.origin.x
+        insets.right = collectionView.frame.size.width - contentView.frame.maxX
+        return insets
     }
 }

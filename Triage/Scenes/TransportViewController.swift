@@ -18,33 +18,104 @@ struct TransportCart {
 
 protocol TransportCartViewController: UIViewController {
     var cart: TransportCart? { get set }
-    var collectionView: UICollectionView! { get }
+    var contentView: UIView! { get set }
+    func constrain(to view: UIView)
     func updateCart()
     func performQuery(_ searchText: String?)
 }
 
 class TransportViewController: SceneViewController, TransportReportsViewControllerDelegate, TransportRespondersViewControllerDelegate,
                                TransportFacilitiesViewControllerDelegate, TransportConfirmViewControllerDelegate {
-    @IBOutlet weak var segmentedControl: SegmentedControl!
-    @IBOutlet weak var containerView: UIView!
-    @IBOutlet weak var overlayView: UIView!
+    weak var segmentedControl: SegmentedControl!
+    weak var stackView: UIStackView!
+    weak var containerView: UIView!
+    weak var overlayView: UIView!
 
     var cachedViewControllers: [UIViewController?] = [nil, nil, nil]
 
     var incident: Incident?
     var cart = TransportCart()
 
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
+    override init() {
+        super.init()
         tabBarItem.title = "TabBarItem.transport".localized
         tabBarItem.image = UIImage(named: "Transport", in: PRKitBundle.instance, compatibleWith: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
 
         view.backgroundColor = .background
+
+        let commandHeader = CommandHeader()
+        commandHeader.translatesAutoresizingMaskIntoConstraints = false
+        commandHeader.preservesSuperviewLayoutMargins = true
+        commandHeader.delegate = self
+        commandHeader.searchFieldDelegate = self
+        headerView.addSubview(commandHeader)
+        NSLayoutConstraint.activate([
+            commandHeader.topAnchor.constraint(equalTo: headerView.topAnchor),
+            commandHeader.leftAnchor.constraint(equalTo: headerView.leftAnchor),
+            commandHeader.rightAnchor.constraint(equalTo: headerView.rightAnchor),
+            commandHeader.contentView.leftAnchor.constraint(equalTo: contentView.leftAnchor),
+            commandHeader.contentView.rightAnchor.constraint(equalTo: contentView.rightAnchor),
+            headerView.bottomAnchor.constraint(equalTo: commandHeader.bottomAnchor)
+        ])
+        self.commandHeader = commandHeader
+
+        let stackView = UIStackView()
+        stackView.translatesAutoresizingMaskIntoConstraints = false
+        stackView.axis = .vertical
+        stackView.alignment = .fill
+        stackView.distribution = .fill
+        stackView.spacing = 0
+        mainView.addSubview(stackView)
+        NSLayoutConstraint.activate([
+            stackView.topAnchor.constraint(equalTo: mainView.topAnchor),
+            stackView.leftAnchor.constraint(equalTo: mainView.leftAnchor),
+            stackView.rightAnchor.constraint(equalTo: mainView.rightAnchor),
+            stackView.bottomAnchor.constraint(equalTo: mainView.bottomAnchor)
+        ])
+        self.stackView = stackView
+
+        let segmentedControl = SegmentedControl()
+        segmentedControl.translatesAutoresizingMaskIntoConstraints = false
+        segmentedControl.addTarget(self, action: #selector(segmentedControlChanged(_:)), for: .valueChanged)
+        stackView.addArrangedSubview(segmentedControl)
+        let segmentedControlWidthConstraint = segmentedControl.widthAnchor.constraint(equalToConstant: 690)
+        segmentedControlWidthConstraint.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            segmentedControl.leftAnchor.constraint(greaterThanOrEqualTo: contentView.leftAnchor),
+            segmentedControl.rightAnchor.constraint(lessThanOrEqualTo: contentView.rightAnchor),
+            segmentedControlWidthConstraint
+        ])
+        self.segmentedControl = segmentedControl
+
+        let containerView = UIView()
+        containerView.translatesAutoresizingMaskIntoConstraints = false
+        stackView.addArrangedSubview(containerView)
+        NSLayoutConstraint.activate([
+            containerView.leftAnchor.constraint(equalTo: mainView.leftAnchor),
+            containerView.rightAnchor.constraint(equalTo: mainView.rightAnchor)
+        ])
+        self.containerView = containerView
+
+        let overlayView = UIView()
+        overlayView.translatesAutoresizingMaskIntoConstraints = false
         overlayView.backgroundColor = .modalBackdrop
+        overlayView.isHidden = true
+        view.addSubview(overlayView)
+        NSLayoutConstraint.activate([
+            overlayView.topAnchor.constraint(equalTo: view.topAnchor),
+            overlayView.leftAnchor.constraint(equalTo: view.leftAnchor),
+            overlayView.rightAnchor.constraint(equalTo: view.rightAnchor),
+            overlayView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        self.overlayView = overlayView
 
         initSceneCommandHeader()
 
@@ -69,7 +140,7 @@ class TransportViewController: SceneViewController, TransportReportsViewControll
         }
     }
 
-    @IBAction func segmentedControlChanged(_ sender: SegmentedControl) {
+    @objc func segmentedControlChanged(_ sender: SegmentedControl) {
         removeCurrentViewController()
         commandHeader.searchField.clearPressed()
         commandHeader.formFieldShouldReturn(commandHeader.searchField)
@@ -77,21 +148,24 @@ class TransportViewController: SceneViewController, TransportReportsViewControll
         if vc == nil {
             switch sender.selectedIndex {
             case 0:
-                vc = UIStoryboard(name: "Scenes", bundle: nil).instantiateViewController(withIdentifier: "TransportReports")
+                vc = TransportReportsViewController()
                 if let vc = vc as? TransportReportsViewController {
+                    vc.contentView = contentView
                     vc.delegate = self
                     vc.incident = incident
                 }
                 cachedViewControllers[0] = vc
             case 1:
-                vc = UIStoryboard(name: "Scenes", bundle: nil).instantiateViewController(withIdentifier: "TransportResponders")
+                vc = TransportRespondersViewController()
                 if let vc = vc as? TransportRespondersViewController {
+                    vc.contentView = contentView
                     vc.delegate = self
                 }
                 cachedViewControllers[1] = vc
             case 2:
-                vc = UIStoryboard(name: "Scenes", bundle: nil).instantiateViewController(withIdentifier: "TransportFacilities")
+                vc = TransportFacilitiesViewController()
                 if let vc = vc as? TransportFacilitiesViewController {
+                    vc.contentView = contentView
                     vc.delegate = self
                     vc.incident = incident
                 }
@@ -103,6 +177,7 @@ class TransportViewController: SceneViewController, TransportReportsViewControll
         if let vc = vc as? TransportCartViewController {
             addChild(vc)
             containerView.addSubview(vc.view)
+            vc.constrain(to: contentView)
             vc.cart = cart
             vc.updateCart()
             vc.performQuery(nil)
@@ -197,11 +272,9 @@ class TransportViewController: SceneViewController, TransportReportsViewControll
     }
 
     func transportFacilitiesViewControllerDidPressTransport(_ vc: TransportFacilitiesViewController) {
-        let vc = UIStoryboard(name: "Scenes", bundle: nil).instantiateViewController(withIdentifier: "TransportConfirm")
-        if let vc = vc as? TransportConfirmViewController {
-            vc.delegate = self
-            vc.cart = cart
-        }
+        let vc = TransportConfirmViewController()
+        vc.delegate = self
+        vc.cart = cart
         overlayView.alpha = 0
         overlayView.isHidden = false
         UIView.animate(withDuration: 0.25) { [weak self] in

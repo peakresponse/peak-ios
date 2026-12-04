@@ -12,16 +12,20 @@ import PRKit
 
 class TriageViewController: SceneViewController, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout,
                             TriageCounterCellDelegate {
-    @IBOutlet weak var collectionView: UICollectionView!
+    weak var collectionView: UICollectionView!
 
     private var scene: Scene?
     private var notificationToken: NotificationToken?
     private var isExpectantHidden = true
 
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
+    override init() {
+        super.init()
         tabBarItem.title = "TabBarItem.triage".localized
         tabBarItem.image = UIImage(named: "Triage", in: PRKitBundle.instance, compatibleWith: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
     }
 
     deinit {
@@ -31,14 +35,48 @@ class TriageViewController: SceneViewController, UICollectionViewDataSource, UIC
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        collectionView.backgroundColor = .background
-        initSceneCommandHeader()
-        commandHeader.searchField.alpha = 0
+        view.backgroundColor = .background
 
-        if let layout = collectionView.collectionViewLayout as? UICollectionViewFlowLayout {
-            layout.itemSize = CGSize(width: UIScreen.main.bounds.width - 40, height: 120)
-            layout.estimatedItemSize = UICollectionViewFlowLayout.automaticSize
-        }
+        let commandHeader = CommandHeader()
+        commandHeader.translatesAutoresizingMaskIntoConstraints = false
+        commandHeader.preservesSuperviewLayoutMargins = true
+        commandHeader.delegate = self
+        commandHeader.searchFieldDelegate = self
+        headerView.addSubview(commandHeader)
+        NSLayoutConstraint.activate([
+            commandHeader.topAnchor.constraint(equalTo: headerView.topAnchor),
+            commandHeader.leftAnchor.constraint(equalTo: headerView.leftAnchor),
+            commandHeader.rightAnchor.constraint(equalTo: headerView.rightAnchor),
+            commandHeader.contentView.leftAnchor.constraint(equalTo: contentView.leftAnchor),
+            commandHeader.contentView.rightAnchor.constraint(equalTo: contentView.rightAnchor),
+            headerView.bottomAnchor.constraint(equalTo: commandHeader.bottomAnchor)
+        ])
+        self.commandHeader = commandHeader
+
+        let layout = UICollectionViewFlowLayout()
+        layout.estimatedItemSize = UICollectionViewFlowLayout.automaticSize
+        layout.minimumLineSpacing = 16
+        layout.minimumInteritemSpacing = 16
+
+        let collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        collectionView.translatesAutoresizingMaskIntoConstraints = false
+        collectionView.backgroundColor = .background
+        collectionView.dataSource = self
+        collectionView.delegate = self
+        collectionView.register(TriageCounterCell.self, forCellWithReuseIdentifier: "TriageCounter")
+        collectionView.register(TriageHeaderCell.self, forCellWithReuseIdentifier: "TriageHeader")
+        contentView.addSubview(collectionView)
+        NSLayoutConstraint.activate([
+            collectionView.topAnchor.constraint(equalTo: contentView.topAnchor),
+            collectionView.leftAnchor.constraint(equalTo: mainView.leftAnchor),
+            collectionView.rightAnchor.constraint(equalTo: mainView.rightAnchor),
+            collectionView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
+        ])
+        self.collectionView = collectionView
+
+        initSceneCommandHeader()
+
+        commandHeader.searchField.alpha = 0
 
         guard let sceneId = AppSettings.sceneId else { return }
         let realm = AppRealm.open()
@@ -46,6 +84,23 @@ class TriageViewController: SceneViewController, UICollectionViewDataSource, UIC
         notificationToken = scene?.observe { [weak self] (change) in
             self?.didObserveChange(change)
         }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        collectionView.collectionViewLayout.invalidateLayout()
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+            self?.view.setNeedsLayout()
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        collectionView.collectionViewLayout.invalidateLayout()
     }
 
     func didObserveChange(_ change: ObjectChange<Scene>) {
@@ -101,6 +156,9 @@ class TriageViewController: SceneViewController, UICollectionViewDataSource, UIC
         switch indexPath.section {
         case 0:
             cell = collectionView.dequeueReusableCell(withReuseIdentifier: "TriageHeader", for: indexPath)
+            if let cell = cell as? TriageHeaderCell {
+                cell.headerLabel.text = "SceneOverviewTriageTotalCell.headerLabel".localized
+            }
         case 1:
             cell = collectionView.dequeueReusableCell(withReuseIdentifier: "TriageCounter", for: indexPath)
             if let cell = cell as? TriageCounterCell {
@@ -126,11 +184,16 @@ class TriageViewController: SceneViewController, UICollectionViewDataSource, UIC
 
     // MARK: - UICollectionViewDelegateFlowLayout
 
-    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout,
+    func collectionView(_ collectionView: UICollectionView,
+                        layout collectionViewLayout: UICollectionViewLayout,
                         insetForSectionAt section: Int) -> UIEdgeInsets {
-        if section == 0 {
-            return UIEdgeInsets(top: 0, left: 20, bottom: 0, right: 20)
+        var insets: UIEdgeInsets = .zero
+        insets.left = -collectionView.frame.origin.x
+        insets.right = mainView.frame.size.width - contentView.frame.maxX
+        if section > 0 {
+            insets.top = 16
+            insets.bottom = 16
         }
-        return UIEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
+        return insets
     }
 }

@@ -27,15 +27,13 @@ let numbersExpr = try! NSRegularExpression(pattern: #"(^|\s)(\d+)\s(\d+)"#, opti
 let pausesExpr = try! NSRegularExpression(pattern: #"(^|\s|, |\. )(uh|um)(\. |, |\s)"#, options: [.caseInsensitive])
 
 // swiftlint:disable:next type_body_length
-class ReportViewController: UIViewController, FormBuilder, FormViewControllerDelegate, FormsViewControllerDelegate,
-                            KeyboardAwareScrollViewController, LatLngControlDelegate, LicenseScanViewControllerDelegate,
-                            LocationViewControllerDelegate, RecordingFieldDelegate, RecordingViewControllerDelegate, TranscriberDelegate,
+class ReportViewController: BaseViewController, FormBuilder, FormViewControllerDelegate, FormsViewControllerDelegate,
+                            LatLngControlDelegate, LicenseScanViewControllerDelegate, LocationViewControllerDelegate,
+                            RecordingFieldDelegate, RecordingViewControllerDelegate,
+                            RoundRecordButtonDelegate, TranscriberDelegate,
                             CallFacilitiesViewControllerDelegate, CallViewControllerDelegate {
-    @IBOutlet weak var scrollView: UIScrollView!
-    @IBOutlet weak var scrollViewBottomConstraint: NSLayoutConstraint!
-    @IBOutlet weak var containerView: UIStackView!
-    @IBOutlet weak var commandFooter: CommandFooter!
-    @IBOutlet weak var recordButton: RecordButton!
+    weak var formScrollView: FormScrollView!
+    weak var recordButton: RoundRecordButton!
     weak var addMedicationButton: PRKit.Button!
     weak var addProcedureButton: PRKit.Button!
     var formInputAccessoryView: UIView!
@@ -45,8 +43,8 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
     var incidentNumberSpinner: UIActivityIndicatorView?
     var latLngControl: LatLngControl?
     var triageControl: TriageControl?
-    var recordingsSection: FormSection!
-    var signaturesSection: FormSection!
+    var recordingsSection: FormSectionView!
+    var signaturesSection: FormSectionView!
     var narrativeText: String?
 
     var report: Report! {
@@ -64,72 +62,97 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
         notificationToken?.invalidate()
     }
 
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        registerForKeyboardNotifications(self)
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        unregisterFromKeyboardNotifications()
-    }
-
     // swiftlint:disable:next function_body_length
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        scrollView.backgroundColor = .background
+        view.backgroundColor = .background
 
-        if traitCollection.horizontalSizeClass == .regular {
-            NSLayoutConstraint.activate([
-                containerView.widthAnchor.constraint(equalToConstant: 690)
-            ])
-        } else {
-            NSLayoutConstraint.activate([
-                containerView.leftAnchor.constraint(equalTo: view.leftAnchor, constant: 20),
-                containerView.rightAnchor.constraint(equalTo: view.rightAnchor, constant: -20)
-            ])
-        }
+        let formScrollView = FormScrollView()
+        formScrollView.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(formScrollView)
+        NSLayoutConstraint.activate([
+            formScrollView.frameLayoutGuide.topAnchor.constraint(equalTo: contentView.topAnchor),
+            formScrollView.frameLayoutGuide.leftAnchor.constraint(equalTo: mainView.leftAnchor),
+            formScrollView.frameLayoutGuide.rightAnchor.constraint(equalTo: mainView.rightAnchor),
+            formScrollView.frameLayoutGuide.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            formScrollView.contentStackView.leftAnchor.constraint(equalTo: contentView.leftAnchor),
+            formScrollView.contentStackView.rightAnchor.constraint(equalTo: contentView.rightAnchor)
+        ])
+        self.formScrollView = formScrollView
+
+        let recordButton = RoundRecordButton()
+        recordButton.translatesAutoresizingMaskIntoConstraints = false
+        recordButton.delegate = self
+        recordButton.addTarget(self, action: #selector(recordPressed), for: .touchUpInside)
+        view.addSubview(recordButton)
+        NSLayoutConstraint.activate([
+            recordButton.rightAnchor.constraint(equalTo: view.rightAnchor, constant: -16),
+            recordButton.bottomAnchor.constraint(equalTo: view.layoutMarginsGuide.bottomAnchor)
+        ])
+        self.recordButton = recordButton
+
+        formScrollView.contentInset.bottom = 126
 
         formInputAccessoryView = FormInputAccessoryView(rootView: view)
 
-        var (section, cols, colA, colB) = newSection()
-        var header: UIView
+        var formSectionView = formScrollView.addSection()
+        var textField: PRKit.TextField!
         var tag = 1
 
         let isMCI = report.scene?.isMCI ?? false
         if isMCI {
-            addTextField(source: report, attributeKey: "pin",
-                         attributeType: .integer, tag: &tag, to: colA)
+            textField = newTextField(source: report, attributeKey: "pin", attributeType: .integer, tag: &tag)
+            formComponents["pin"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
 
             var zero = 0
             destinationFacilityField = newTextField(source: report, attributeKey: "disposition.destinationFacility", tag: &zero)
             destinationFacilityField.attributeValue = report.disposition?.destinationFacility?.displayName as? NSObject
             destinationFacilityField.isEnabled = false
             destinationFacilityField.isEditing = false
-            colA.addArrangedSubview(destinationFacilityField)
+            destinationFacilityField.formGridOffset = 1
+            formSectionView.formGridView.addArrangedSubview(destinationFacilityField)
 
             agencyField = newTextField(source: report, attributeKey: "response.agency", tag: &zero)
             agencyField?.attributeValue = report.response?.agency?.displayName as? NSObject
             agencyField?.isEnabled = false
             agencyField?.isEditing = false
-            colA.addArrangedSubview(agencyField!)
+            formSectionView.formGridView.addArrangedSubview(agencyField!)
 
-            addTextField(source: report, attributeKey: "response.unitNumber", keyboardType: .numbersAndPunctuation, tag: &tag, to: colA)
-            addTextField(source: report, attributeKey: "response.callSign", keyboardType: .default, tag: &tag, to: colA)
+            textField = newTextField(source: report, attributeKey: "response.unitNumber", keyboardType: .numbersAndPunctuation, tag: &tag)
+            formComponents["response.unitNumber"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "response.callSign", keyboardType: .default, tag: &tag)
+            formComponents["response.callSign"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
 
             let triageControl = TriageControl()
             triageControl.priority = TriagePriority(rawValue: report.patient?.priority ?? -1)
             triageControl.addTarget(self, action: #selector(triagePriorityChanged(_:)), for: .valueChanged)
-            colA.addArrangedSubview(triageControl)
+            triageControl.formGridBreak = true
+            formSectionView.formGridView.addArrangedSubview(triageControl)
             self.triageControl = triageControl
-            addTextField(source: report, attributeKey: "patient.ageArray",
-                         attributeType: .integerWithUnit(EnumKeyboardSource<PatientAgeUnits>()),
-                         tag: &tag, to: colA)
-            addTextField(source: report, attributeKey: "patient.gender",
-                         attributeType: .single(EnumKeyboardSource<PatientGender>()),
-                         tag: &tag, to: colA)
-            addTextField(source: report, attributeKey: "narrative.text", tag: &tag, to: colB)
+
+            textField = newTextField(source: report, attributeKey: "patient.ageArray",
+                                     attributeType: .integerWithUnit(EnumKeyboardSource<PatientAgeUnits>()),
+                                     tag: &tag)
+            formComponents["patient.ageArray"] = textField
+            textField.formGridOffset = 1
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "patient.gender",
+                                     attributeType: .single(EnumKeyboardSource<PatientGender>()),
+                                     tag: &tag)
+            formComponents["patient.gender"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "narrative.text", tag: &tag)
+            formComponents["narrative.text"] = textField
+            textField.formGridSpan = 2
+            formSectionView.formGridView.addArrangedSubview(textField)
+
             let locationField = newTextField(source: report, attributeKey: "patient.location", tag: &tag)
             formComponents["patient.location"] = locationField
             let locationView = UIView()
@@ -151,52 +174,58 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
                 locationView.bottomAnchor.constraint(equalTo: latLngControl.bottomAnchor)
             ])
             self.latLngControl = latLngControl
-            colB.addArrangedSubview(locationView)
+            formSectionView.formGridView.addArrangedSubview(locationView)
 
-            section.addArrangedSubview(cols)
-            containerView.addArrangedSubview(section)
+            formSectionView = formScrollView.addSection()
+            formSectionView.addHeader(text: "ReportViewController.patientInformation".localized,
+                                      secondaryText: "ReportViewController.optional".localized)
 
-            (section, cols, colA, colB) = newSection()
-            header = newHeader("ReportViewController.patientInformation".localized,
-                               subheaderText: "ReportViewController.optional".localized)
-            section.addArrangedSubview(header)
-            addTextField(source: report, attributeKey: "patient.firstName", tag: &tag, to: colA)
-            addTextField(source: report, attributeKey: "patient.lastName", tag: &tag, to: colB)
-            addTextField(source: report, attributeKey: "patient.dob", attributeType: .date, tag: &tag, to: colA)
-            section.addArrangedSubview(cols)
+            textField = newTextField(source: report, attributeKey: "patient.firstName", tag: &tag)
+            formComponents["patient.firstName"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "patient.lastName", tag: &tag)
+            formComponents["patient.lastName"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "patient.dob", attributeType: .date, tag: &tag)
+            formComponents["patient.dob"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
 
             let button = newButton(bundleImage: "Camera24px", title: "Button.scanLicense".localized)
             button.addTarget(self, action: #selector(scanLicensePressed(_:)), for: .touchUpInside)
             button.tag = tag
             tag += 1
-            section.addLastButton(button)
-
-            containerView.addArrangedSubview(section)
+            button.formGridBreak = true
+            formSectionView.formGridView.addArrangedSubview(button)
         } else {
-            let innerCols = newColumns()
-            innerCols.distribution = .fillProportionally
+            let innerCols = UIStackView()
+            innerCols.axis = .horizontal
+            innerCols.distribution = .fill
             innerCols.spacing = 10
-            addTextField(source: report, attributeKey: "response.incidentNumber",
-                         keyboardType: .numbersAndPunctuation, tag: &tag, to: innerCols)
-            if let incidentNumberField = formComponents["response.incidentNumber"] as? PRKit.TextField {
-                let incidentNumberSpinner = UIActivityIndicatorView.withMediumStyle()
-                incidentNumberSpinner.translatesAutoresizingMaskIntoConstraints = false
-                incidentNumberSpinner.color = .base500
-                incidentNumberSpinner.hidesWhenStopped = true
-                incidentNumberField.contentView.addSubview(incidentNumberSpinner)
-                NSLayoutConstraint.activate([
-                    incidentNumberSpinner.leftAnchor.constraint(equalTo: incidentNumberField.textView.leftAnchor),
-                    incidentNumberSpinner.centerYAnchor.constraint(equalTo: incidentNumberField.textView.centerYAnchor)
-                ])
-                self.incidentNumberSpinner = incidentNumberSpinner
-            }
+            textField = newTextField(source: report, attributeKey: "response.incidentNumber",
+                                     keyboardType: .numbersAndPunctuation, tag: &tag)
+            formComponents["response.incidentNumber"] = textField
+            innerCols.addArrangedSubview(textField)
+
+            let incidentNumberSpinner = UIActivityIndicatorView.withMediumStyle()
+            incidentNumberSpinner.translatesAutoresizingMaskIntoConstraints = false
+            incidentNumberSpinner.color = .base500
+            incidentNumberSpinner.hidesWhenStopped = true
+            textField.contentView.addSubview(incidentNumberSpinner)
+            NSLayoutConstraint.activate([
+                incidentNumberSpinner.leftAnchor.constraint(equalTo: textField.textView.leftAnchor),
+                incidentNumberSpinner.centerYAnchor.constraint(equalTo: textField.textView.centerYAnchor)
+            ])
+            self.incidentNumberSpinner = incidentNumberSpinner
+
             let alertButton = PRKit.Button()
             alertButton.style = .destructiveSecondary
             alertButton.setTitle("Button.redAlert".localized, for: .normal)
             alertButton.addTarget(self, action: #selector(mciPressed), for: .touchUpInside)
             alertButton.widthAnchor.constraint(equalToConstant: 110).isActive = true
             innerCols.addArrangedSubview(alertButton)
-            colA.addArrangedSubview(innerCols)
+            formSectionView.formGridView.addArrangedSubview(innerCols)
 
             let addressField = CellField()
             addressField.source = report
@@ -205,181 +234,249 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
             addressField.delegate = self
             addressField.text = report?.scene?.address
             formComponents["scene.address"] = addressField
-            colA.addArrangedSubview(addressField)
+            formSectionView.formGridView.addArrangedSubview(addressField)
 
-            addTextField(source: report, attributeKey: "response.unitNumber", keyboardType: .numbersAndPunctuation, tag: &tag, to: colB)
-            addTextField(source: report, attributeKey: "response.callSign", keyboardType: .default, tag: &tag, to: colB)
-            addTextField(source: report, attributeKey: "narrative.text", tag: &tag, to: colA)
-            addTextField(source: report, attributeKey: "time.unitNotifiedByDispatch", attributeType: .datetime, tag: &tag, to: colB)
-            addTextField(source: report, attributeKey: "time.arrivedAtPatient", attributeType: .datetime, tag: &tag, to: colB)
-            addTextField(source: report, attributeKey: "disposition.unitDisposition",
-                         attributeType: .single(EnumKeyboardSource<UnitDisposition>()),
-                         tag: &tag, to: colB)
-            addTextField(source: report, attributeKey: "disposition.patientEvaluationCare",
-                         attributeType: .single(EnumKeyboardSource<PatientEvaluationCare>()),
-                         tag: &tag, to: colB)
-            addTextField(source: report, attributeKey: "disposition.crewDisposition",
-                         attributeType: .single(EnumKeyboardSource<CrewDisposition>()),
-                         tag: &tag, to: colB)
-            addTextField(source: report, attributeKey: "disposition.transportDisposition",
-                         attributeType: .single(EnumKeyboardSource<TransportDisposition>()),
-                         tag: &tag, to: colB)
-            addTextField(source: report, attributeKey: "disposition.reasonForRefusalRelease",
-                         attributeType: .multi(EnumKeyboardSource<ReasonForRefusalRelease>()),
-                         tag: &tag, to: colB)
-            addTextField(source: report, attributeKey: "disposition.hospitalTeamActivation",
-                         attributeType: .single(EnumKeyboardSource<HospitalTeamActivation>()),
-                         tag: &tag, to: colA)
+            textField = newTextField(source: report, attributeKey: "response.unitNumber", keyboardType: .numbersAndPunctuation, tag: &tag)
+            formComponents["response.unitNumber"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
 
-            addTextField(source: report, attributeKey: "disposition.hospitalTeamActivationAt",
-                         attributeType: .datetime,
-                         tag: &tag, to: colB)
+            textField = newTextField(source: report, attributeKey: "response.callSign", keyboardType: .default, tag: &tag)
+            formComponents["response.callSign"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
 
-            let hospitalTeamActivationAtField = formComponents["disposition.hospitalTeamActivationAt"] as? PRKit.FormField
-            hospitalTeamActivationAtField?.accessoryButtonImage = UIImage(named: "Phone40px", in: PRKitBundle.instance, compatibleWith: nil)
-            hospitalTeamActivationAtField?.accessoryButton?.addTarget(self, action: #selector(prearrivalPressed), for: .touchUpInside)
+            textField = newTextField(source: report, attributeKey: "narrative.text", tag: &tag)
+            formComponents["narrative.text"] = textField
+            textField.formGridSpan = 2
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "time.unitNotifiedByDispatch", attributeType: .datetime, tag: &tag)
+            formComponents["time.unitNotifiedByDispatch"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "time.arrivedAtPatient", attributeType: .datetime, tag: &tag)
+            formComponents["time.arrivedAtPatient"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "disposition.unitDisposition",
+                                     attributeType: .single(EnumKeyboardSource<UnitDisposition>()),
+                                     tag: &tag)
+            formComponents["disposition.unitDisposition"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "disposition.patientEvaluationCare",
+                                     attributeType: .single(EnumKeyboardSource<PatientEvaluationCare>()),
+                                     tag: &tag)
+            formComponents["disposition.patientEvaluationCare"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "disposition.crewDisposition",
+                                     attributeType: .single(EnumKeyboardSource<CrewDisposition>()),
+                                     tag: &tag)
+            formComponents["disposition.crewDisposition"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "disposition.transportDisposition",
+                                     attributeType: .single(EnumKeyboardSource<TransportDisposition>()),
+                                     tag: &tag)
+            formComponents["disposition.transportDisposition"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "disposition.reasonForRefusalRelease",
+                                     attributeType: .multi(EnumKeyboardSource<ReasonForRefusalRelease>()),
+                                     tag: &tag)
+            formComponents["disposition.reasonForRefusalRelease"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "disposition.hospitalTeamActivation",
+                                     attributeType: .single(EnumKeyboardSource<HospitalTeamActivation>()),
+                                     tag: &tag)
+            formComponents["disposition.hospitalTeamActivation"] = textField
+            textField.formGridBreak = true
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "disposition.hospitalTeamActivationAt",
+                                     attributeType: .datetime,
+                                     tag: &tag)
+            textField.accessoryButtonImage = UIImage(named: "Phone40px", in: PRKitBundle.instance, compatibleWith: nil)
+            textField.accessoryButton?.addTarget(self, action: #selector(prearrivalPressed), for: .touchUpInside)
+            formComponents["disposition.hospitalTeamActivationAt"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
 
             var zero = 0
             destinationFacilityField = newTextField(source: report, attributeKey: "disposition.destinationFacility", tag: &zero)
             destinationFacilityField.attributeValue = report.disposition?.destinationFacility?.displayName as? NSObject
             destinationFacilityField.isEnabled = false
             destinationFacilityField.isEditing = false
-            colB.addArrangedSubview(destinationFacilityField)
+            formSectionView.formGridView.addArrangedSubview(destinationFacilityField)
 
-            section.addArrangedSubview(cols)
-            containerView.addArrangedSubview(section)
-
-            (signaturesSection, cols, colA, colB) = newSection()
-            header = newHeader("ReportViewController.signatures".localized)
-            signaturesSection.addArrangedSubview(header)
-            signaturesSection.addArrangedSubview(cols)
+            signaturesSection = FormSectionView()
+            signaturesSection.addHeader(text: "ReportViewController.signatures".localized)
             var prevFormInstanceId: String?
             var formCount = 0
-            for (i, signature) in report.signatures.enumerated() {
-                if signature.formInstanceId != prevFormInstanceId {
-                    addSignaturesField(i, source: report, to: formCount.isMultiple(of: 2) ? colA : colB)
-                    prevFormInstanceId = signature.formInstanceId
-                    formCount += 1
-                }
+            for (i, signature) in report.signatures.enumerated() where signature.formInstanceId != prevFormInstanceId {
+                addSignaturesField(i, source: report)
+                prevFormInstanceId = signature.formInstanceId
+                formCount += 1
             }
             var button = newButton(bundleImage: "Plus24px", title: "Button.collectSignatures".localized)
             button.addTarget(self, action: #selector(collectSignaturesPressed(_:)), for: .touchUpInside)
             button.tag = tag
             tag += 1000
-            signaturesSection.addLastButton(button)
-            containerView.addArrangedSubview(signaturesSection)
+            signaturesSection.addArrangedSubview(button)
+            formScrollView.contentStackView.addArrangedSubview(signaturesSection)
 
-            (section, cols, colA, colB) = newSection()
-            header = newHeader("ReportViewController.patientInformation".localized,
-                               subheaderText: "ReportViewController.optional".localized)
-            section.addArrangedSubview(header)
-            addTextField(source: report, attributeKey: "patient.firstName", tag: &tag, to: colA)
-            addTextField(source: report, attributeKey: "patient.lastName", tag: &tag, to: colB)
-            addTextField(source: report, attributeKey: "patient.dob", attributeType: .date, tag: &tag, to: colA)
-            addTextField(source: report, attributeKey: "patient.ageArray",
-                         attributeType: .integerWithUnit(EnumKeyboardSource<PatientAgeUnits>()),
-                         tag: &tag, to: colB)
-            addTextField(source: report, attributeKey: "patient.gender",
-                         attributeType: .single(EnumKeyboardSource<PatientGender>()),
-                         tag: &tag, to: colA)
-            section.addArrangedSubview(cols)
+            formSectionView = formScrollView.addSection()
+            formSectionView.addHeader(text: "ReportViewController.patientInformation".localized,
+                                      secondaryText: "ReportViewController.optional".localized)
+
+            textField = newTextField(source: report, attributeKey: "patient.firstName", tag: &tag)
+            formComponents["patient.firstName"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "patient.lastName", tag: &tag)
+            formComponents["patient.lastName"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "patient.dob", attributeType: .date, tag: &tag)
+            formComponents["patient.dob"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "patient.ageArray",
+                                     attributeType: .integerWithUnit(EnumKeyboardSource<PatientAgeUnits>()),
+                                     tag: &tag)
+            formComponents["patient.ageArray"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
+
+            textField = newTextField(source: report, attributeKey: "patient.gender",
+                                     attributeType: .single(EnumKeyboardSource<PatientGender>()),
+                                     tag: &tag)
+            formComponents["patient.gender"] = textField
+            formSectionView.formGridView.addArrangedSubview(textField)
 
             button = newButton(bundleImage: "Camera24px", title: "Button.scanLicense".localized)
             button.addTarget(self, action: #selector(scanLicensePressed(_:)), for: .touchUpInside)
             button.tag = tag
             tag += 1
-            section.addLastButton(button)
-
-            containerView.addArrangedSubview(section)
+            button.formGridBreak = true
+            formSectionView.formGridView.addArrangedSubview(button)
         }
 
-        (section, cols, colA, colB) = newSection()
-        header = newHeader("ReportViewController.medicalInformation".localized,
-                           subheaderText: "ReportViewController.optional".localized)
-        section.addArrangedSubview(header)
-        addTextField(source: report, attributeKey: "situation.chiefComplaint", tag: &tag, to: colA)
-        addTextField(source: report, attributeKey: "situation.primarySymptom",
-                     attributeType: .custom(NemsisComboKeyboard(
-                        field: "eSituation.09",
-                        sources: [ICD10CMKeyboardSource()],
-                        isMultiSelect: false,
-                        negatives: [.notApplicable])),
-                     tag: &tag, to: colB)
-        addTextField(source: report, attributeKey: "situation.otherAssociatedSymptoms",
-                     attributeType: .custom(NemsisComboKeyboard(
-                        field: "eSituation.10",
-                        sources: [ICD10CMKeyboardSource()],
-                        isMultiSelect: true,
-                        negatives: [.notApplicable])),
-                     tag: &tag, to: colB)
-        addTextField(source: report, attributeKey: "history.medicalSurgicalHistory",
-                     attributeType: .custom(NemsisComboKeyboard(
-                        field: "eHistory.08",
-                        sources: [ICD10CMKeyboardSource()],
-                        isMultiSelect: true,
-                        negatives: [.notApplicable, .noneReported, .refused, .unabletoComplete, .unresponsive])),
-                     tag: &tag, to: colA)
-        addTextField(source: report, attributeKey: "history.medicationAllergies",
-                     attributeType: .custom(NemsisComboKeyboard(
-                        field: "eHistory.06",
-                        sources: [RxNormKeyboardSource(includeSystem: true)],
-                        isMultiSelect: true,
-                        negatives: [.notApplicable, .noKnownDrugAllergy, .refused, .unresponsive, .unabletoComplete],
-                        includeSystem: true)),
-                     tag: &tag, to: colA)
-        addTextField(source: report,
-                     attributeKey: "history.environmentalFoodAllergies",
-                     attributeType: .custom(NemsisKeyboard(
-                        field: "eHistory.07",
-                        sources: [SNOMEDKeyboardSource()],
-                        isMultiSelect: true)),
-                     tag: &tag, to: colB)
-        section.addArrangedSubview(cols)
-        containerView.addArrangedSubview(section)
+        formSectionView = formScrollView.addSection()
+        formSectionView.addHeader(text: "ReportViewController.medicalInformation".localized,
+                                  secondaryText: "ReportViewController.optional".localized)
+
+        textField = newTextField(source: report, attributeKey: "situation.chiefComplaint", tag: &tag)
+        formComponents["situation.chiefComplaint"] = textField
+        textField.formGridSpan = 2
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: report, attributeKey: "situation.primarySymptom",
+                                 attributeType: .custom(NemsisComboKeyboard(
+                                    field: "eSituation.09",
+                                    sources: [ICD10CMKeyboardSource()],
+                                    isMultiSelect: false,
+                                    negatives: [.notApplicable])),
+                                 tag: &tag)
+        formComponents["situation.primarySymptom"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: report, attributeKey: "situation.otherAssociatedSymptoms",
+                                 attributeType: .custom(NemsisComboKeyboard(
+                                    field: "eSituation.10",
+                                    sources: [ICD10CMKeyboardSource()],
+                                    isMultiSelect: true,
+                                    negatives: [.notApplicable])),
+                                 tag: &tag)
+        formComponents["situation.otherAssociatedSymptoms"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: report, attributeKey: "history.medicalSurgicalHistory",
+                                 attributeType: .custom(NemsisComboKeyboard(
+                                    field: "eHistory.08",
+                                    sources: [ICD10CMKeyboardSource()],
+                                    isMultiSelect: true,
+                                    negatives: [.notApplicable, .noneReported, .refused, .unabletoComplete, .unresponsive])),
+                                 tag: &tag)
+        formComponents["history.medicalSurgicalHistory"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: report, attributeKey: "history.medicationAllergies",
+                                 attributeType: .custom(NemsisComboKeyboard(
+                                    field: "eHistory.06",
+                                    sources: [RxNormKeyboardSource(includeSystem: true)],
+                                    isMultiSelect: true,
+                                    negatives: [.notApplicable, .noKnownDrugAllergy, .refused, .unresponsive, .unabletoComplete],
+                                    includeSystem: true)),
+                                 tag: &tag)
+        formComponents["history.medicationAllergies"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: report,
+                                 attributeKey: "history.environmentalFoodAllergies",
+                                 attributeType: .custom(NemsisKeyboard(
+                                    field: "eHistory.07",
+                                    sources: [SNOMEDKeyboardSource()],
+                                    isMultiSelect: true)),
+                                 tag: &tag)
+        formComponents["history.environmentalFoodAllergies"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
 
         for i in 0..<max(1, report.vitals.count) {
-            (section, cols, colA, colB) = newVitalsSection(i, source: report, tag: &tag)
-            containerView.addArrangedSubview(section)
+            formSectionView = newVitalsSection(i, source: report, tag: &tag)
+            formScrollView.contentStackView.addArrangedSubview(formSectionView)
         }
         var button = newButton(bundleImage: "Plus24px", title: "Button.newVitals".localized)
         button.addTarget(self, action: #selector(newVitalsPressed(_:)), for: .touchUpInside)
         button.tag = tag
-        section.addLastButton(button)
+        formSectionView.addArrangedSubview(button)
 
         tag += 10000
         for i in 0..<max(1, report.procedures.count) {
-            (section, cols, colA, colB) = newProceduresSection(i, source: report, tag: &tag)
-            containerView.addArrangedSubview(section)
+            formSectionView = newProceduresSection(i, source: report, tag: &tag)
+            formScrollView.contentStackView.addArrangedSubview(formSectionView)
         }
         button = newButton(bundleImage: "Plus24px", title: "Button.addProcedure".localized)
         button.addTarget(self, action: #selector(addProcedurePressed), for: .touchUpInside)
         button.tag = tag
-        section.addLastButton(button)
+        formSectionView.addArrangedSubview(button)
         addProcedureButton = button
 
         tag += 10000
         for i in 0..<max(1, report.medications.count) {
-            (section, cols, colA, colB) = newMedicationsSection(i, source: report, tag: &tag)
-            containerView.addArrangedSubview(section)
+            formSectionView = newMedicationsSection(i, source: report, tag: &tag)
+            formScrollView.contentStackView.addArrangedSubview(formSectionView)
         }
         button = newButton(bundleImage: "Plus24px", title: "Button.addMedication".localized)
         button.addTarget(self, action: #selector(addMedicationPressed), for: .touchUpInside)
         button.tag = tag
-        section.addLastButton(button)
+        formSectionView.addArrangedSubview(button)
         addMedicationButton = button
 
-        (recordingsSection, cols, colA, colB) = newSection()
-        header = newHeader("ReportViewController.recordings".localized)
-        recordingsSection.addArrangedSubview(header)
+        recordingsSection = FormSectionView()
+        recordingsSection.addHeader(text: "ReportViewController.recordings".localized)
         for i in 0..<report.files.count {
-            addRecordingField(i, source: report, to: i.isMultiple(of: 2) ? colA : colB)
+            addRecordingField(i, source: report)
         }
-        recordingsSection.addArrangedSubview(cols)
-        containerView.addArrangedSubview(recordingsSection)
+        formScrollView.contentStackView.addArrangedSubview(recordingsSection)
+
+        formScrollView.updateLayout()
 
         updateFormFieldVisibility()
 
         setEditing(isEditing, animated: false)
+    }
+
+    override func keyboardWillShow(_ notification: Notification) {
+        guard let frame = notification.userInfo?["UIKeyboardFrameEndUserInfoKey"] as? CGRect, frame.height > 0 else { return }
+        if !isKeyboardShowing {
+            recordButton.isHidden = true
+        }
+        super.keyboardWillShow(notification)
+    }
+
+    override func keyboardDidHide(_ notification: Notification) {
+        super.keyboardDidHide(notification)
+        recordButton.isHidden = false
     }
 
     func observeReport() {
@@ -404,7 +501,7 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
         }
     }
 
-    func addRecordingField(_ i: Int, source: Report? = nil, target: Report? = nil, to col: UIStackView) {
+    func addRecordingField(_ i: Int, source: Report? = nil, target: Report? = nil) {
         let report = target ?? source
         let file = report?.files[i]
         let recordingField = RecordingField()
@@ -423,10 +520,10 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
                 }
             }
         }
-        col.addArrangedSubview(recordingField)
+        recordingsSection.formGridView.addArrangedSubview(recordingField)
     }
 
-    func addSignaturesField(_ i: Int, source: Report? = nil, target: Report? = nil, to col: UIStackView) {
+    func addSignaturesField(_ i: Int, source: Report? = nil, target: Report? = nil) {
         let report = target ?? source
         let signature = report?.signatures[i]
         let signaturesField = CellField()
@@ -436,50 +533,55 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
         signaturesField.attributeKey = "signatures[\(i)]"
         signaturesField.delegate = self
         signaturesField.text = signature?.form?.title
-        col.addArrangedSubview(signaturesField)
+        signaturesSection.formGridView.addArrangedSubview(signaturesField)
     }
 
     // swiftlint:disable:next function_body_length
     func newVitalsSection(_ i: Int, source: Report? = nil, target: Report? = nil,
-                          // swiftlint:disable:next large_tuple
-                          tag: inout Int) -> (FormSection, UIStackView, UIStackView, UIStackView) {
-        let (section, cols, colA, colB) = newSection()
-        section.type = Vital.self
-        section.index = i
+                          tag: inout Int) -> FormSectionView {
+        let formSectionView = FormSectionView()
+        formSectionView.type = Vital.self
+        formSectionView.index = i
+        formSectionView.addHeader(text: "ReportViewController.vitals".localized,
+                                  secondaryText: "ReportViewController.optional".localized)
 
-        let header = newHeader("ReportViewController.vitals".localized,
-                               subheaderText: "ReportViewController.optional".localized)
-        section.addArrangedSubview(header)
-        addTextField(source: source, target: target,
-                     attributeKey: "vitals[\(i)].vitalSignsTakenAt", attributeType: .datetime, tag: &tag, to: colA)
-        addTextField(source: source, target: target,
-                     attributeKey: "vitals[\(i)].levelOfResponsiveness", attributeType: .single(EnumKeyboardSource<VitalLevelOfResponsiveness>()), tag: &tag, to: colA)
-        if UIScreen.current?.bounds.width ?? 320 < 402 {
-            addTextField(source: source, target: target,
-                         attributeKey: "vitals[\(i)].bpSystolic", attributeType: .integer, tag: &tag, to: colA)
-            addTextField(source: source, target: target,
-                         attributeKey: "vitals[\(i)].bpDiastolic", attributeType: .integer, tag: &tag, to: colB)
-        } else {
-            let innerCols = newColumns()
-            innerCols.distribution = .fillProportionally
-            innerCols.spacing = 5
-            addTextField(source: source, target: target,
-                         attributeKey: "vitals[\(i)].bpSystolic", attributeType: .integer, tag: &tag, to: innerCols)
-            let label = UILabel()
-            label.font = .h3SemiBold
-            label.textColor = .base800
-            label.text = "/"
-            innerCols.addArrangedSubview(label)
-            addTextField(source: source, target: target,
-                         attributeKey: "vitals[\(i)].bpDiastolic", attributeType: .integer, tag: &tag, to: innerCols)
-            colB.addArrangedSubview(innerCols)
-        }
-        addTextField(source: source, target: target,
-                     attributeKey: "vitals[\(i)].heartRate", attributeType: .integer, unitText: " bpm", tag: &tag, to: colA)
-        addTextField(source: source, target: target,
-                     attributeKey: "vitals[\(i)].respiratoryRate", attributeType: .integer, unitText: " bpm", tag: &tag, to: colB)
-        addTextField(source: source, target: target,
-                     attributeKey: "vitals[\(i)].pulseOximetry", attributeType: .integer, unitText: " %", tag: &tag, to: colA)
+        var textField: PRKit.TextField!
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "vitals[\(i)].vitalSignsTakenAt", attributeType: .datetime, tag: &tag)
+        formComponents["vitals[\(i)].vitalSignsTakenAt"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "vitals[\(i)].levelOfResponsiveness",
+                                 attributeType: .single(EnumKeyboardSource<VitalLevelOfResponsiveness>()), tag: &tag)
+        formComponents["vitals[\(i)].levelOfResponsiveness"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "vitals[\(i)].bpSystolic", attributeType: .integer, tag: &tag)
+        formComponents["vitals[\(i)].bpSystolic"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "vitals[\(i)].bpDiastolic", attributeType: .integer, tag: &tag)
+        formComponents["vitals[\(i)].bpDiastolic"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "vitals[\(i)].heartRate", attributeType: .integer, unitText: " bpm", tag: &tag)
+        formComponents["vitals[\(i)].heartRate"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "vitals[\(i)].respiratoryRate", attributeType: .integer, unitText: " bpm", tag: &tag)
+        formComponents["vitals[\(i)].respiratoryRate"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "vitals[\(i)].pulseOximetry", attributeType: .integer, unitText: " %", tag: &tag)
+        formComponents["vitals[\(i)].pulseOximetry"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
 
         let tempField = TemperatureField()
         tempField.source = source
@@ -490,7 +592,6 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
         tempField.inputAccessoryView = formInputAccessoryView
         tempField.tag = tag
         tag += 2
-        colB.addArrangedSubview(tempField)
         let obj = source ?? target
         tempField.cField!.attributeValue = obj?.value(forKeyPath: tempField.cField!.attributeKey!) as? NSObject
         tempField.fField!.attributeValue = obj?.value(forKeyPath: tempField.fField!.attributeKey!) as? NSObject
@@ -498,134 +599,177 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
         tempField.fField!.status = obj?.predictionStatus(for: tempField.fField!.attributeKey!) ?? .none
         formComponents[tempField.fField!.attributeKey!] = tempField.fField!
         formComponents[tempField.cField!.attributeKey!] = tempField.cField!
+        formSectionView.formGridView.addArrangedSubview(tempField)
 
-        addTextField(source: source, target: target,
-                     attributeKey: "vitals[\(i)].bloodGlucoseLevel", attributeType: .integer, tag: &tag, to: colA)
-        addTextField(source: source, target: target,
-                     attributeKey: "vitals[\(i)].cardiacRhythm",
-                     attributeType: .custom(NemsisComboKeyboard(
-                        source: EnumKeyboardSource<VitalCardiacRhythm>(),
-                        isMultiSelect: true,
-                        negatives: [
-                            .notApplicable,
-                            .refused,
-                            .unabletoComplete
-                        ])),
-                     tag: &tag, to: colB)
-        addTextField(source: source, target: target,
-                     attributeKey: "vitals[\(i)].totalGlasgowComaScore", attributeType: .integer, tag: &tag, to: colA)
-        addTextField(source: source, target: target,
-                     attributeKey: "vitals[\(i)].endTidalCarbonDioxide", attributeType: .decimal, tag: &tag, to: colB)
-        addTextField(source: source, target: target,
-                     attributeKey: "vitals[\(i)].carbonMonoxide", attributeType: .decimal, unitText: " %", tag: &tag, to: colA)
-        section.addArrangedSubview(cols)
-        return (section, cols, colA, colB)
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "vitals[\(i)].bloodGlucoseLevel", attributeType: .integer, tag: &tag)
+        formComponents["vitals[\(i)].bloodGlucoseLevel"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "vitals[\(i)].cardiacRhythm",
+                                 attributeType: .custom(NemsisComboKeyboard(
+                                    source: EnumKeyboardSource<VitalCardiacRhythm>(),
+                                    isMultiSelect: true,
+                                    negatives: [
+                                        .notApplicable,
+                                        .refused,
+                                        .unabletoComplete
+                                    ])),
+                                 tag: &tag)
+        formComponents["vitals[\(i)].cardiacRhythm"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "vitals[\(i)].totalGlasgowComaScore", attributeType: .integer, tag: &tag)
+        formComponents["vitals[\(i)].totalGlasgowComaScore"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "vitals[\(i)].endTidalCarbonDioxide", attributeType: .decimal, tag: &tag)
+        formComponents["vitals[\(i)].endTidalCarbonDioxide"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "vitals[\(i)].carbonMonoxide", attributeType: .decimal, unitText: " %", tag: &tag)
+        formComponents["vitals[\(i)].carbonMonoxide"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        return formSectionView
     }
 
     func newProceduresSection(_ i: Int, source: Report? = nil, target: Report? = nil,
-                              // swiftlint:disable:next large_tuple
-                              tag: inout Int) -> (FormSection, UIStackView, UIStackView, UIStackView) {
-        let (section, cols, colA, colB) = newSection()
-        section.type = Procedure.self
-        section.index = i
+                              tag: inout Int) -> FormSectionView {
+        let formSectionView = FormSectionView()
+        formSectionView.type = Procedure.self
+        formSectionView.index = i
+        formSectionView.addHeader(text: "ReportViewController.procedures".localized,
+                                  secondaryText: "ReportViewController.optional".localized)
 
-        let header = newHeader("ReportViewController.procedures".localized,
-                               subheaderText: "ReportViewController.optional".localized)
-        section.addArrangedSubview(header)
-        addTextField(source: source, target: target,
-                     attributeKey: "procedures[\(i)].performedAt", attributeType: .datetime, tag: &tag, to: colA)
-        addTextField(source: source, target: target,
-                     attributeKey: "procedures[\(i)].procedure",
-                     attributeType: .custom(NemsisComboKeyboard(
-                        field: "eProcedures.03",
-                        sources: [SNOMEDKeyboardSource()],
-                        isMultiSelect: false,
-                        negatives: [
-                            .notApplicable, .contraindicationNoted, .deniedByOrder, .refused, .unabletoComplete, .orderCriteriaNotMet
-                        ],
-                        isNegativeExclusive: false)),
-                     tag: &tag, to: colB)
-        addTextField(source: source, target: target,
-                     attributeKey: "procedures[\(i)].successful",
-                     attributeType: .custom(NemsisComboKeyboard(
-                        source: EnumKeyboardSource<NemsisBoolean>(),
-                        isMultiSelect: false,
-                        negatives: [
-                            .notApplicable
-                        ])),
-                     tag: &tag, to: colB)
-        addTextField(source: source, target: target,
-                     attributeKey: "procedures[\(i)].responseToProcedure",
-                     attributeType: .custom(NemsisComboKeyboard(
-                        source: EnumKeyboardSource<ProcedureResponse>(),
-                        isMultiSelect: false,
-                        negatives: [
-                            .notApplicable
-                        ])),
-                     tag: &tag, to: colB)
-        section.addArrangedSubview(cols)
-        return (section, cols, colA, colB)
+        var textField: PRKit.TextField!
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "procedures[\(i)].performedAt", attributeType: .datetime, tag: &tag)
+        formComponents["procedures[\(i)].performedAt"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "procedures[\(i)].procedure",
+                                 attributeType: .custom(NemsisComboKeyboard(
+                                    field: "eProcedures.03",
+                                    sources: [SNOMEDKeyboardSource()],
+                                    isMultiSelect: false,
+                                    negatives: [
+                                        .notApplicable, .contraindicationNoted, .deniedByOrder, .refused, .unabletoComplete, .orderCriteriaNotMet
+                                    ],
+                                    isNegativeExclusive: false)),
+                                 tag: &tag)
+        formComponents["procedures[\(i)].procedure"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "procedures[\(i)].successful",
+                                 attributeType: .custom(NemsisComboKeyboard(
+                                    source: EnumKeyboardSource<NemsisBoolean>(),
+                                    isMultiSelect: false,
+                                    negatives: [
+                                        .notApplicable
+                                    ])),
+                                 tag: &tag)
+        formComponents["procedures[\(i)].successful"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "procedures[\(i)].responseToProcedure",
+                                 attributeType: .custom(NemsisComboKeyboard(
+                                    source: EnumKeyboardSource<ProcedureResponse>(),
+                                    isMultiSelect: false,
+                                    negatives: [
+                                        .notApplicable
+                                    ])),
+                                 tag: &tag)
+        formComponents["procedures[\(i)].responseToProcedure"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        return formSectionView
     }
 
     func newMedicationsSection(_ i: Int, source: Report? = nil, target: Report? = nil,
-                               // swiftlint:disable:next large_tuple
-                               tag: inout Int) -> (FormSection, UIStackView, UIStackView, UIStackView) {
-        let (section, cols, colA, colB) = newSection()
-        section.type = Medication.self
-        section.index = i
+                               tag: inout Int) -> FormSectionView {
+        let formSectionView = FormSectionView()
+        formSectionView.type = Medication.self
+        formSectionView.index = i
+        formSectionView.addHeader(text: "ReportViewController.medications".localized,
+                                  secondaryText: "ReportViewController.optional".localized)
 
-        let header = newHeader("ReportViewController.medications".localized,
-                               subheaderText: "ReportViewController.optional".localized)
-        section.addArrangedSubview(header)
-        addTextField(source: source, target: target,
-                     attributeKey: "medications[\(i)].administeredAt", attributeType: .datetime, tag: &tag, to: colA)
-        addTextField(source: source, target: target,
-                     attributeKey: "medications[\(i)].medication",
-                     attributeType: .custom(NemsisComboKeyboard(
-                        field: "eMedications.03",
-                        sources: [RxNormKeyboardSource(includeSystem: true)],
-                        isMultiSelect: false,
-                        negatives: [
-                            .notApplicable, .contraindicationNoted, .deniedByOrder, .medicationAllergy, .medicationAlreadyTaken,
-                            .refused, .unabletoComplete, .orderCriteriaNotMet
-                        ],
-                        isNegativeExclusive: false,
-                        includeSystem: true)),
-                     tag: &tag, to: colA)
-        addTextField(source: source, target: target,
-                     attributeKey: "medications[\(i)].administeredRoute",
-                     attributeType: .custom(NemsisComboKeyboard(
-                        source: EnumKeyboardSource<MedicationAdministrationRoute>(),
-                        isMultiSelect: false,
-                        negatives: [
-                            .notApplicable,
-                            .unabletoComplete
-                        ])),
-                     tag: &tag, to: colB)
-        addTextField(source: source, target: target,
-                     attributeKey: "medications[\(i)].dosage",
-                     attributeType: .decimal,
-                     tag: &tag, to: colB)
-        addTextField(source: source, target: target,
-                     attributeKey: "medications[\(i)].dosageUnits",
-                     attributeType: .custom(NemsisComboKeyboard(
-                        source: EnumKeyboardSource<MedicationDosageUnits>(),
-                        isMultiSelect: false,
-                        negatives: [
-                            .notApplicable
-                        ])),
-                     tag: &tag, to: colB)
-        addTextField(source: source, target: target,
-                     attributeKey: "medications[\(i)].responseToMedication",
-                     attributeType: .custom(NemsisComboKeyboard(
-                        source: EnumKeyboardSource<MedicationResponse>(),
-                        isMultiSelect: false,
-                        negatives: [
-                            .notApplicable
-                        ])),
-                     tag: &tag, to: colA)
-        section.addArrangedSubview(cols)
-        return (section, cols, colA, colB)
+        var textField: PRKit.TextField!
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "medications[\(i)].administeredAt", attributeType: .datetime, tag: &tag)
+        formComponents["medications[\(i)].administeredAt"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "medications[\(i)].medication",
+                                 attributeType: .custom(NemsisComboKeyboard(
+                                    field: "eMedications.03",
+                                    sources: [RxNormKeyboardSource(includeSystem: true)],
+                                    isMultiSelect: false,
+                                    negatives: [
+                                        .notApplicable, .contraindicationNoted, .deniedByOrder, .medicationAllergy, .medicationAlreadyTaken,
+                                        .refused, .unabletoComplete, .orderCriteriaNotMet
+                                    ],
+                                    isNegativeExclusive: false,
+                                    includeSystem: true)),
+                                 tag: &tag)
+        formComponents["medications[\(i)].medication"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "medications[\(i)].administeredRoute",
+                                 attributeType: .custom(NemsisComboKeyboard(
+                                    source: EnumKeyboardSource<MedicationAdministrationRoute>(),
+                                    isMultiSelect: false,
+                                    negatives: [
+                                        .notApplicable,
+                                        .unabletoComplete
+                                    ])),
+                                 tag: &tag)
+        formComponents["medications[\(i)].administeredRoute"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "medications[\(i)].dosage",
+                                 attributeType: .decimal,
+                                 tag: &tag)
+        formComponents["medications[\(i)].dosage"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "medications[\(i)].dosageUnits",
+                                 attributeType: .custom(NemsisComboKeyboard(
+                                    source: EnumKeyboardSource<MedicationDosageUnits>(),
+                                    isMultiSelect: false,
+                                    negatives: [
+                                        .notApplicable
+                                    ])),
+                                 tag: &tag)
+        formComponents["medications[\(i)].dosageUnits"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        textField = newTextField(source: source, target: target,
+                                 attributeKey: "medications[\(i)].responseToMedication",
+                                 attributeType: .custom(NemsisComboKeyboard(
+                                    source: EnumKeyboardSource<MedicationResponse>(),
+                                    isMultiSelect: false,
+                                    negatives: [
+                                        .notApplicable
+                                    ])),
+                                 tag: &tag)
+        formComponents["medications[\(i)].responseToMedication"] = textField
+        formSectionView.formGridView.addArrangedSubview(textField)
+
+        return formSectionView
     }
 
     override func viewDidLayoutSubviews() {
@@ -635,39 +779,36 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
         }
         destinationFacilityField.updateStyle()
         agencyField?.updateStyle()
-        var contentInset = scrollView.contentInset
-        contentInset.bottom = commandFooter.frame.height + 16
-        scrollView.contentInset = contentInset
     }
 
     func removeSections(type: AnyClass, greaterThan count: Int) {
-        var lastSection: FormSection?
-        for view in containerView.arrangedSubviews {
-            if let section = view as? FormSection, section.type == type {
-                if section.index ?? 0 >= count {
-                    for formField in FormSection.fields(in: section) {
-                        if let attributeKey = formField.attributeKey {
+        var lastSectionView: FormSectionView?
+        for view in formScrollView.contentStackView.arrangedSubviews {
+            if let sectionView = view as? FormSectionView, sectionView.type == type {
+                if sectionView.index ?? 0 >= count {
+                    for subview in sectionView.formGridView.arrangedSubviews {
+                        if let subview = subview as? PRKit.FormField, let attributeKey = subview.attributeKey {
                             formComponents.removeValue(forKey: attributeKey)
                         }
                     }
-                    if let button = section.findLastButton() {
+                    if let button = sectionView.arrangedSubviews.last as? PRKit.Button {
                         button.removeFromSuperview()
-                        lastSection?.addLastButton(button)
+                        lastSectionView?.addArrangedSubview(button)
                     }
-                    section.removeFromSuperview()
+                    sectionView.removeFromSuperview()
                 } else {
-                    lastSection = section
+                    lastSectionView = sectionView
                 }
             }
         }
     }
 
     func disableEditing() {
-        commandFooter.isHidden = true
+        recordButton.isHidden = true
         triageControl?.updateButton.isEnabled = false
-        for view in containerView.arrangedSubviews {
-            if let section = view as? FormSection {
-                if let button = section.findLastButton() {
+        for view in formScrollView.contentStackView.arrangedSubviews {
+            if let view = view as? FormSectionView {
+                if let button = view.arrangedSubviews.last as? PRKit.Button {
                     button.isHidden = true
                 }
             }
@@ -701,24 +842,22 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
             }
             if newReport.signatures.count != report.signatures.count {
                 // signatures can be deleted, so brute force reconstruct this section
-                var signatureFields: [CellField] = []
-                FormSection.subviews(&signatureFields, in: signaturesSection)
-                for signatureField in signatureFields {
-                    signatureField.removeFromSuperview()
+                for view in signaturesSection.formGridView.arrangedSubviews {
+                    view.removeFromSuperview()
                 }
-                let button = signaturesSection.findLastButton()
+                let button = signaturesSection.arrangedSubviews.last as? PRKit.Button
                 button?.removeFromSuperview()
                 var prevFormInstanceId: String?
                 var formCount = 0
                 for (i, signature) in report.signatures.enumerated() {
                     if signature.formInstanceId != prevFormInstanceId {
-                        addSignaturesField(i, source: report, to: formCount.isMultiple(of: 2) ? signaturesSection.colA : signaturesSection.colB)
+                        addSignaturesField(i, source: report)
                         prevFormInstanceId = signature.formInstanceId
                         formCount += 1
                     }
                 }
                 if let button = button {
-                    signaturesSection.addLastButton(button)
+                    signaturesSection.addArrangedSubview(button)
                 }
             }
             self.newReport = nil
@@ -794,6 +933,7 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
             formComponents["disposition.hospitalTeamActivationAt"]?.isHidden = true
         }
         (formInputAccessoryView as? FormInputAccessoryView)?.updateButtons()
+        formScrollView.updateLayout()
     }
 
     @objc func scanLicensePressed(_ button: PRKit.Button) {
@@ -802,10 +942,8 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
             delegate.reportViewControllerNeedsEditing(self)
         }
         guard newReport != nil else { return }
-        let vc = UIStoryboard(name: "Incidents", bundle: nil).instantiateViewController(withIdentifier: "LicenseScan")
-        if let vc = vc as? LicenseScanViewController {
-            vc.delegate = self
-        }
+        let vc = LicenseScanViewController()
+        vc.delegate = self
         let navVC = UINavigationController(rootViewController: vc)
         navVC.modalPresentationStyle = .fullScreen
         navVC.isNavigationBarHidden = true
@@ -818,10 +956,8 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
             delegate.reportViewControllerNeedsEditing(self)
         }
         guard newReport != nil else { return }
-        let vc = UIStoryboard(name: "Incidents", bundle: nil).instantiateViewController(withIdentifier: "Forms")
-        if let vc = vc as? FormsViewController {
-            vc.delegate = self
-        }
+        let vc = FormsViewController()
+        vc.delegate = self
         let navVC = UINavigationController(rootViewController: vc)
         navVC.modalPresentationStyle = .fullScreen
         navVC.isNavigationBarHidden = true
@@ -839,14 +975,16 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
         var tag = button.tag
         newReport.vitals.append(vital)
 
-        guard let prevSection = FormSection.parent(of: button) else { return }
-        guard let prevIndex = containerView.arrangedSubviews.firstIndex(of: prevSection) else { return }
+        guard let prevFormSectionView = button.firstParentView(of: FormSectionView.self) as? FormSectionView else { return }
+        guard let prevIndex = formScrollView.contentStackView.arrangedSubviews.firstIndex(of: prevFormSectionView) else { return }
 
-        let (section, _, _, _) = newVitalsSection(i, target: newReport, tag: &tag)
-        containerView.insertArrangedSubview(section, at: prevIndex + 1)
+        let formSectionView = newVitalsSection(i, target: newReport, tag: &tag)
+        formScrollView.contentStackView.insertArrangedSubview(formSectionView, at: prevIndex + 1)
         button.tag = tag
         button.removeFromSuperview()
-        section.addLastButton(button)
+        formSectionView.addArrangedSubview(button)
+
+        formSectionView.updateLayout()
     }
 
     @objc func addProcedurePressed(_ button: PRKit.Button) {
@@ -860,14 +998,16 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
         var tag = button.tag
         newReport.procedures.append(procedure)
 
-        guard let prevSection = FormSection.parent(of: button) else { return }
-        guard let prevIndex = containerView.arrangedSubviews.firstIndex(of: prevSection) else { return }
+        guard let prevFormSectionView = button.firstParentView(of: FormSectionView.self) as? FormSectionView else { return }
+        guard let prevIndex = formScrollView.contentStackView.arrangedSubviews.firstIndex(of: prevFormSectionView) else { return }
 
-        let (section, _, _, _) = newProceduresSection(i, target: newReport, tag: &tag)
-        containerView.insertArrangedSubview(section, at: prevIndex + 1)
+        let formSectionView = newProceduresSection(i, target: newReport, tag: &tag)
+        formScrollView.contentStackView.insertArrangedSubview(formSectionView, at: prevIndex + 1)
         button.tag = tag
         button.removeFromSuperview()
-        section.addLastButton(button)
+        formSectionView.addArrangedSubview(button)
+
+        formSectionView.updateLayout()
     }
 
     @objc func addMedicationPressed(_ button: PRKit.Button) {
@@ -881,23 +1021,27 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
         var tag = button.tag
         newReport.medications.append(medication)
 
-        guard let prevSection = FormSection.parent(of: button) else { return }
-        guard let prevIndex = containerView.arrangedSubviews.firstIndex(of: prevSection) else { return }
+        guard let prevFormSectionView = button.firstParentView(of: FormSectionView.self) as? FormSectionView else { return }
+        guard let prevIndex = formScrollView.contentStackView.arrangedSubviews.firstIndex(of: prevFormSectionView) else { return }
 
-        let (section, _, _, _) = newMedicationsSection(i, target: newReport, tag: &tag)
-        containerView.insertArrangedSubview(section, at: prevIndex + 1)
+        let formSectionView = newMedicationsSection(i, target: newReport, tag: &tag)
+        formScrollView.contentStackView.insertArrangedSubview(formSectionView, at: prevIndex + 1)
         button.tag = tag
         button.removeFromSuperview()
-        section.addLastButton(button)
+        formSectionView.addArrangedSubview(button)
+
+        formSectionView.updateLayout()
     }
 
-    @IBAction func recordPressed() {
+    @objc func recordPressed() {
         if !isEditing {
             guard let delegate = delegate else { return }
             delegate.reportViewControllerNeedsEditing(self)
         }
         narrativeText = newReport?.narrative?.text
-        performSegue(withIdentifier: "Record", sender: self)
+        let vc = RecordingViewController()
+        vc.delegate = self
+        presentAnimated(vc)
     }
 
     @objc func mciPressed() {
@@ -940,12 +1084,6 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
         vc.filter = HospitalTeamActivation(rawValue: (newReport ?? report)?.disposition?.hospitalTeamActivation ?? "")
         vc.delegate = self
         present(vc)
-    }
-
-    override func prepare(for segue: UIStoryboardSegue, sender: Any?) {
-        if let vc = segue.destination as? RecordingViewController {
-            vc.delegate = self
-        }
     }
 
     @objc func triagePriorityChanged(_ sender: TriageControl) {
@@ -1043,30 +1181,26 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
         if let attributeKey = field.attributeKey {
             if attributeKey.hasPrefix("signatures[") {
                 if let report = newReport ?? report, let signature = report.value(forKeyPath: attributeKey) as? Signature, let form = signature.form {
-                    let vc = UIStoryboard(name: "Incidents", bundle: nil).instantiateViewController(withIdentifier: "Form")
-                    if let vc = vc as? FormViewController {
-                        vc.modalPresentationStyle = .fullScreen
-                        vc.form = form
-                        let newReport = Report.newRecord()
-                        newReport.signatures.append(objectsIn: report.signatures.filter { $0.formInstanceId == signature.formInstanceId })
-                        vc.report = report
-                        vc.isEditing = isEditing
-                        if !isEditing {
-                            vc.navigationItem.leftBarButtonItem = UIBarButtonItem(title: "Button.done".localized, style: .plain, target: self, action: #selector(dismissAnimated))
-                        }
-                        vc.delegate = self
-                        presentAnimated(vc)
+                    let vc = FormViewController()
+                    vc.modalPresentationStyle = .fullScreen
+                    vc.form = form
+                    let newReport = Report.newRecord()
+                    newReport.signatures.append(objectsIn: report.signatures.filter { $0.formInstanceId == signature.formInstanceId })
+                    vc.report = report
+                    vc.isEditing = isEditing
+                    if !isEditing {
+                        vc.navigationItem.leftBarButtonItem = UIBarButtonItem(title: "Button.done".localized, style: .plain, target: self, action: #selector(dismissAnimated))
                     }
+                    vc.delegate = self
+                    presentAnimated(vc)
                 }
             } else if attributeKey == "scene.address" {
-                let vc = UIStoryboard(name: "Incidents", bundle: nil).instantiateViewController(withIdentifier: "Location")
-                if let vc = vc as? LocationViewController {
-                    vc.delegate = self
-                    vc.scene = report.scene
-                    vc.newScene = newReport?.scene
-                    _ = vc.view
-                    vc.isEditing = isEditing
-                }
+                let vc = LocationViewController()
+                vc.delegate = self
+                vc.scene = report.scene
+                vc.newScene = newReport?.scene
+                _ = vc.view
+                vc.isEditing = isEditing
                 navigationController?.pushViewController(vc, animated: true)
             }
         }
@@ -1086,10 +1220,9 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
         guard let formInstanceId = signatures.first?.formInstanceId else { return }
         if let newReport = newReport {
             // remove the corresponding field
-            var cellFields: [CellField] = []
-            FormSection.subviews(&cellFields, in: signaturesSection)
-            for cellField in cellFields {
-                if let attributeKey = cellField.attributeKey,
+            for view in signaturesSection.formGridView.arrangedSubviews {
+                if let cellField = view as? CellField,
+                   let attributeKey = cellField.attributeKey,
                    let signature = newReport.value(forKeyPath: attributeKey) as? Signature,
                    signature.formInstanceId == formInstanceId {
                     cellField.removeFromSuperview()
@@ -1113,30 +1246,28 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
             let i = newReport.signatures.count
             var formCount = 0
             var prevFormInstanceId: String?
-            for signature in newReport.signatures {
-                if signature.formInstanceId != prevFormInstanceId {
-                    prevFormInstanceId = signature.formInstanceId
-                    formCount += 1
-                }
+            for signature in newReport.signatures where signature.formInstanceId != prevFormInstanceId {
+                prevFormInstanceId = signature.formInstanceId
+                formCount += 1
             }
             newReport.signatures.append(objectsIn: signatures)
 
-            let button = signaturesSection.findLastButton()
+            let button = signaturesSection.arrangedSubviews.last as? PRKit.Button
             button?.removeFromSuperview()
-            addSignaturesField(i, source: report, target: newReport, to: formCount.isMultiple(of: 2) ? signaturesSection.colA : signaturesSection.colB)
+            addSignaturesField(i, source: report, target: newReport)
             if let button = button {
-                signaturesSection.addLastButton(button)
+                signaturesSection.addArrangedSubview(button)
             }
+
+            signaturesSection.updateLayout()
         }
     }
 
     // MARK: - LatLngControlDelegate
 
     func latLngControlMapPressed(_ control: LatLngControl) {
-        let vc = UIStoryboard(name: "Incidents", bundle: nil).instantiateViewController(withIdentifier: "ReportMap")
-        if let vc = vc as? ReportMapViewController {
-            vc.report = newReport ?? report
-        }
+        let vc = ReportMapViewController()
+        vc.report = newReport ?? report
         presentAnimated(vc)
     }
 
@@ -1441,7 +1572,8 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
             let i = newReport.files.count
             newReport.files.append(file)
             AppRealm.uploadFile(fileURL: fileURL)
-            addRecordingField(i, target: newReport, to: i.isMultiple(of: 2) ? recordingsSection.colA : recordingsSection.colB)
+            addRecordingField(i, target: newReport)
+            recordingsSection.updateLayout()
         }
     }
 
@@ -1455,6 +1587,22 @@ class ReportViewController: UIViewController, FormBuilder, FormViewControllerDel
                 self?.presentAlert(error: error)
             }
         }
+    }
+
+    func recordingViewControllerDidCancel(_ vc: RecordingViewController) {
+        newReport?.narrative?.text = narrativeText
+        let formField = formComponents["narrative.text"]
+        formField?.attributeValue = newReport?.narrative?.text as NSObject?
+        // TODO: restore all modified fields
+        self.refreshFormFieldsAndControls()
+        self.updateFormFieldVisibility()
+        dismissAnimated()
+    }
+
+    // MARK: - RoundRecordButtonDelegate
+
+    func recordButton(_ button: RoundRecordButton, willPresent alert: UIAlertController) -> UIViewController {
+        return self
     }
 
     // MARK: - TranscriberDelegate

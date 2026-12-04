@@ -17,30 +17,128 @@ import TranscriptionKitAWS
     @objc optional func recordingViewController(_ vc: RecordingViewController, didFinishRecording fileId: String, fileURL: URL,
                                                 duration: TimeInterval, formattedDuration: String)
     @objc optional func recordingViewController(_ vc: RecordingViewController, didThrowError error: Error)
+    @objc optional func recordingViewControllerDidCancel(_ vc: RecordingViewController)
 }
 
 class RecordingViewController: UIViewController, TranscriberDelegate {
-    @IBOutlet weak var activityIndicatorView: UIActivityIndicatorView!
-    @IBOutlet weak var stopButton: RecordButton!
-    @IBOutlet weak var cancelButton: UIButton!
-    @IBOutlet weak var spectrumStackView: UIStackView!
-    @IBOutlet weak var observationLabel: UILabel!
-    @IBOutlet weak var timeLabel: UILabel!
-    @IBOutlet weak var sheetView: UIView!
+    weak var activityIndicatorView: UIActivityIndicatorView!
+    weak var stopButton: RecordButton!
+    weak var cancelButton: UIButton!
+    weak var spectrumStackView: UIStackView!
+    weak var observationLabel: UILabel!
+    weak var timeLabel: UILabel!
+    weak var sheetView: UIView!
 
     weak var delegate: RecordingViewControllerDelegate?
 
     private var transcriber: Transcriber!
     private var barHeightConstraints: [NSLayoutConstraint] = []
+    private var isCancelled = false
 
+    init() {
+        super.init(nibName: nil, bundle: nil)
+        isModalInPresentation = true
+        modalPresentationStyle = .overCurrentContext
+        modalTransitionStyle = .coverVertical
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
+
+    // swiftlint:disable:next function_body_length
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        isModal = true
-
+        let sheetView = UIView()
+        sheetView.translatesAutoresizingMaskIntoConstraints = false
         sheetView.backgroundColor = .primaryButtonNormal
         sheetView.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         sheetView.layer.cornerRadius = 10
+        view.addSubview(sheetView)
+        NSLayoutConstraint.activate([
+            sheetView.leftAnchor.constraint(equalTo: view.leftAnchor),
+            sheetView.rightAnchor.constraint(equalTo: view.rightAnchor),
+            sheetView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        self.sheetView = sheetView
+
+        let stopButton = RecordButton()
+        stopButton.translatesAutoresizingMaskIntoConstraints = false
+        stopButton.recordState = .stopAndSave
+        stopButton.addTarget(self, action: #selector(stopPressed(_:)), for: .touchUpInside)
+        sheetView.addSubview(stopButton)
+        NSLayoutConstraint.activate([
+            stopButton.bottomAnchor.constraint(equalTo: sheetView.safeAreaLayoutGuide.bottomAnchor, constant: -22),
+            stopButton.leftAnchor.constraint(equalTo: sheetView.safeAreaLayoutGuide.leftAnchor, constant: 22),
+            stopButton.rightAnchor.constraint(equalTo: sheetView.safeAreaLayoutGuide.rightAnchor, constant: -22)
+        ])
+        self.stopButton = stopButton
+
+        let activityIndicatorView = UIActivityIndicatorView(style: .large)
+        activityIndicatorView.translatesAutoresizingMaskIntoConstraints = false
+        activityIndicatorView.color = .white
+        activityIndicatorView.hidesWhenStopped = true
+        sheetView.addSubview(activityIndicatorView)
+        NSLayoutConstraint.activate([
+            activityIndicatorView.centerXAnchor.constraint(equalTo: stopButton.centerXAnchor),
+            activityIndicatorView.centerYAnchor.constraint(equalTo: stopButton.centerYAnchor)
+        ])
+        self.activityIndicatorView = activityIndicatorView
+
+        let spectrumStackView = UIStackView()
+        spectrumStackView.translatesAutoresizingMaskIntoConstraints = false
+        spectrumStackView.axis = .horizontal
+        spectrumStackView.alignment = .bottom
+        spectrumStackView.distribution = .equalSpacing
+        spectrumStackView.spacing = 0
+        sheetView.addSubview(spectrumStackView)
+        NSLayoutConstraint.activate([
+            spectrumStackView.heightAnchor.constraint(equalToConstant: 62),
+            spectrumStackView.bottomAnchor.constraint(equalTo: stopButton.topAnchor, constant: -22),
+            spectrumStackView.leftAnchor.constraint(equalTo: sheetView.safeAreaLayoutGuide.leftAnchor, constant: 38),
+            spectrumStackView.rightAnchor.constraint(equalTo: sheetView.safeAreaLayoutGuide.rightAnchor, constant: -38)
+        ])
+        self.spectrumStackView = spectrumStackView
+
+        let timeLabel = UILabel()
+        timeLabel.translatesAutoresizingMaskIntoConstraints = false
+        timeLabel.font = .h3SemiBold
+        timeLabel.textColor = .white
+        timeLabel.text = "00:00:00"
+        sheetView.addSubview(timeLabel)
+        NSLayoutConstraint.activate([
+            timeLabel.bottomAnchor.constraint(equalTo: spectrumStackView.topAnchor, constant: -45),
+            timeLabel.leftAnchor.constraint(equalTo: sheetView.safeAreaLayoutGuide.leftAnchor, constant: 38),
+            timeLabel.rightAnchor.constraint(equalTo: sheetView.safeAreaLayoutGuide.rightAnchor, constant: -38)
+        ])
+        self.timeLabel = timeLabel
+
+        let observationLabel = UILabel()
+        observationLabel.translatesAutoresizingMaskIntoConstraints = false
+        observationLabel.font = .h4SemiBold
+        observationLabel.textColor = .white
+        observationLabel.text = "RecordingViewController.observationLabel".localized
+        sheetView.addSubview(observationLabel)
+        NSLayoutConstraint.activate([
+            observationLabel.topAnchor.constraint(equalTo: sheetView.topAnchor, constant: 14),
+            observationLabel.leftAnchor.constraint(equalTo: sheetView.safeAreaLayoutGuide.leftAnchor, constant: 38),
+            observationLabel.bottomAnchor.constraint(equalTo: timeLabel.topAnchor)
+        ])
+        self.observationLabel = observationLabel
+
+        let cancelButton = UIButton()
+        cancelButton.translatesAutoresizingMaskIntoConstraints = false
+        cancelButton.setTitle("Button.cancel".localized, for: .normal)
+        cancelButton.titleLabel?.font = .body14Bold
+        cancelButton.titleLabel?.textColor = .white
+        cancelButton.addTarget(self, action: #selector(cancelPressed(_:)), for: .touchUpInside)
+        sheetView.addSubview(cancelButton)
+        NSLayoutConstraint.activate([
+            cancelButton.rightAnchor.constraint(equalTo: sheetView.safeAreaLayoutGuide.rightAnchor, constant: -22),
+            cancelButton.centerYAnchor.constraint(equalTo: observationLabel.centerYAnchor)
+        ])
+        self.cancelButton = cancelButton
 
         for _ in 0..<26 {
             let barView = UIView()
@@ -82,12 +180,13 @@ class RecordingViewController: UIViewController, TranscriberDelegate {
         }
     }
 
-    @IBAction func cancelPressed(_ sender: Any) {
+    @objc func cancelPressed(_ sender: Any) {
+        isCancelled = true
         transcriber.stopRecording()
-        dismissAnimated()
+        delegate?.recordingViewControllerDidCancel?(self)
     }
 
-    @IBAction func stopPressed(_ sender: Any) {
+    @objc func stopPressed(_ sender: Any) {
         transcriber.stopRecording()
         stopButton.layer.opacity = 0
         activityIndicatorView.startAnimating()
@@ -102,6 +201,7 @@ class RecordingViewController: UIViewController, TranscriberDelegate {
     }
 
     func transcriberDidFailToRecord(_ transcriber: TranscriptionKit.Transcriber, error: any Error) {
+        guard !isCancelled else { return }
         delegate?.recordingViewController?(self, didThrowError: error)
     }
 
@@ -115,6 +215,7 @@ class RecordingViewController: UIViewController, TranscriberDelegate {
     }
 
     func transcriberDidRecord(_ transcriber: TranscriptionKit.Transcriber, seconds: TimeInterval, data: [Float]) {
+        guard !isCancelled else { return }
         timeLabel.text = seconds.asTimeIntervalString()
         // decimate the data into number of bars samples
         let barCount = barHeightConstraints.count
@@ -147,11 +248,13 @@ class RecordingViewController: UIViewController, TranscriberDelegate {
 
     func transcriberDidRecognize(_ transcriber: TranscriptionKit.Transcriber, text: String,
                                  fileId: String, transcriptId: String, metadata: [String: Any], isFinal: Bool) {
+        guard !isCancelled else { return }
         delegate?.recordingViewController?(self, didRecognizeText: text, fileId: fileId, transcriptId: transcriptId,
                                            metadata: metadata, isFinal: isFinal)
     }
 
     func transcriberDidFinishRecognition(_ transcriber: Transcriber, error: Error?) {
+        guard !isCancelled else { return }
         delegate?.recordingViewController?(self, didFinishRecording: transcriber.fileId, fileURL: transcriber.fileURL,
                                            duration: transcriber.recordingLength,
                                            formattedDuration: transcriber.recordingLength.asTimeIntervalString())

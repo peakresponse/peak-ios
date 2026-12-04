@@ -29,15 +29,6 @@
       }
     },
     {
-      "identity" : "alignedcollectionviewflowlayout",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/mischa-hildebrand/AlignedCollectionViewFlowLayout",
-      "state" : {
-        "revision" : "236094ac389234d528cc782c140bcb20724b86bf",
-        "version" : "1.1.3"
-      }
-    },
-    {
       "identity" : "async-http-client",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/swift-server/async-http-client.git",
@@ -168,8 +159,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/peakresponse/peak-ios-prkit.git",
       "state" : {
-        "branch" : "main",
-        "revision" : "f4924aa11c1c553133ea58e60eabb91c7c05f91f"
+        "branch" : "dev",
+        "revision" : "37a56512b5d833066fa0de538c05fcd30a87562b"
       }
     },
     {

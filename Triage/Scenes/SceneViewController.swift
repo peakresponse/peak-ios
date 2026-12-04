@@ -10,8 +10,8 @@ import Foundation
 import PRKit
 import UIKit
 
-class SceneViewController: UIViewController, PRKit.CommandHeaderDelegate, PRKit.FormFieldDelegate {
-    @IBOutlet weak var commandHeader: CommandHeader!
+class SceneViewController: BaseViewController, PRKit.CommandHeaderDelegate, PRKit.FormFieldDelegate {
+    weak var commandHeader: CommandHeader!
 
     func initSceneCommandHeader() {
         commandHeader.delegate = self
@@ -19,7 +19,7 @@ class SceneViewController: UIViewController, PRKit.CommandHeaderDelegate, PRKit.
         commandHeader.isSearchHidden = false
         commandHeader.searchField.returnKeyType = .done
         commandHeader.searchFieldDelegate = self
-        commandHeader.stackView.spacing = 10
+        commandHeader.contentView.spacing = 10
 
         let sceneButton = PRKit.Button()
         sceneButton.size = .small
@@ -68,10 +68,9 @@ class SceneViewController: UIViewController, PRKit.CommandHeaderDelegate, PRKit.
     }
 
     @objc func scenePressed(_ sender: PRKit.Button) {
-        let vc = UIStoryboard(name: "Scenes", bundle: nil).instantiateViewController(withIdentifier: "ResponderRoles")
-        if let vc = vc as? SceneOverviewViewController {
-            vc.navigationItem.leftBarButtonItem = UIBarButtonItem(title: "NavigationBar.done".localized, style: .plain, target: self, action: #selector(dismissAnimated))
-        }
+        let vc = SceneOverviewViewController()
+        vc.navigationItem.leftBarButtonItem = UIBarButtonItem(title: "NavigationBar.done".localized, style: .plain,
+                                                              target: self, action: #selector(dismissAnimated))
         presentAnimated(vc)
     }
 

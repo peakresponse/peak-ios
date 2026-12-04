@@ -25,7 +25,7 @@ workflows:
         inputs:
         - project_path: $BITRISE_PROJECT_PATH
         - scheme: $BITRISE_SCHEME
-        - destination: platform=iOS Simulator,name=iPhone 18 Pro,OS=27.0
+        - destination: platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2
         - xcodebuild_options: -skipPackagePluginValidation
     - save-spm-cache: {}
     - deploy-to-bitrise-io: {}
@@ -42,5 +42,5 @@ app:
     BITRISE_EXPORT_METHOD: development
 meta:
   bitrise.io:
-    stack: osx-xcode-27.0.x
-    machine_type_id: g2-m1.4core
+    stack: osx-xcode-27.2.x
+    machine_type_id: g2.mac.medium

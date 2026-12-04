@@ -11,18 +11,18 @@ internal import RealmSwift
 import UIKit
 
 // swiftlint:disable:next type_body_length
-class IncidentsViewController: UIViewController, ActiveIncidentsViewDelegate, AssignmentViewControllerDelegate, CommandHeaderDelegate, PRKit.FormFieldDelegate,
-                               UITableViewDataSource, UITableViewDelegate {
+class IncidentsViewController: BaseViewController, ActiveIncidentsViewDelegate, AssignmentViewControllerDelegate,
+                               CommandHeaderDelegate, PRKit.FormFieldDelegate, UITableViewDataSource, UITableViewDelegate {
     weak var commandHeader: CommandHeader!
     weak var eventLabel: UILabel?
     weak var sidebarTableView: SidebarTableView!
-    weak var sidebarTableViewLeadingConstraint: NSLayoutConstraint!
     weak var versionLabel: UILabel!
     weak var tableView: UITableView!
-    weak var commandFooter: CommandFooter!
+    weak var addButton: RoundButton!
     weak var activeIncidentsView: ActiveIncidentsView!
     weak var activeIncidentsViewHeightConstraint: NSLayoutConstraint!
     weak var segmentedControl: SegmentedControl!
+    var headerConstraints: [NSLayoutConstraint] = []
 
     var eventId: String?
 
@@ -39,33 +39,35 @@ class IncidentsViewController: UIViewController, ActiveIncidentsViewDelegate, As
     override func viewDidLoad() {
         super.viewDidLoad()
 
+        headerView.backgroundColor = .background
+
         let commandHeader = CommandHeader()
         commandHeader.translatesAutoresizingMaskIntoConstraints = false
+        commandHeader.preservesSuperviewLayoutMargins = true
         commandHeader.delegate = self
         commandHeader.searchFieldDelegate = self
-        view.addSubview(commandHeader)
+        headerView.addSubview(commandHeader)
         NSLayoutConstraint.activate([
-            commandHeader.topAnchor.constraint(equalTo: view.topAnchor),
-            commandHeader.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            commandHeader.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+            commandHeader.leftAnchor.constraint(equalTo: headerView.leftAnchor),
+            commandHeader.rightAnchor.constraint(equalTo: headerView.rightAnchor),
+            commandHeader.contentView.leftAnchor.constraint(equalTo: contentView.leftAnchor),
+            commandHeader.contentView.rightAnchor.constraint(equalTo: contentView.rightAnchor)
         ])
         self.commandHeader = commandHeader
         setCommandHeaderUser(userId: AppSettings.userId, assignmentId: AppSettings.assignmentId)
 
         let sidebarTableView = SidebarTableView()
         sidebarTableView.translatesAutoresizingMaskIntoConstraints = false
-        sidebarTableView.dataSource = self
         sidebarTableView.delegate = self
+        sidebarTableView.dataSource = self
         view.addSubview(sidebarTableView)
-        let sidebarTableViewLeadingConstraint = sidebarTableView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: -300)
-        NSLayoutConstraint.activate([
+        var sidebarTableViewConstraints = [
             sidebarTableView.topAnchor.constraint(equalTo: commandHeader.bottomAnchor),
-            sidebarTableViewLeadingConstraint,
-            sidebarTableView.widthAnchor.constraint(equalToConstant: 300),
             sidebarTableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-        ])
+        ]
+        sidebarTableViewConstraints.append(contentsOf: sidebarTableView.layoutConstraints(in: view))
+        NSLayoutConstraint.activate(sidebarTableViewConstraints)
         self.sidebarTableView = sidebarTableView
-        self.sidebarTableViewLeadingConstraint = sidebarTableViewLeadingConstraint
 
         let versionLabel = UILabel()
         versionLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -74,7 +76,7 @@ class IncidentsViewController: UIViewController, ActiveIncidentsViewDelegate, As
         versionLabel.textColor = .interactiveText
         view.addSubview(versionLabel)
         NSLayoutConstraint.activate([
-            versionLabel.leadingAnchor.constraint(equalTo: sidebarTableView.leadingAnchor, constant: 20),
+            versionLabel.leftAnchor.constraint(equalTo: sidebarTableView.leftAnchor, constant: 20),
             versionLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20)
         ])
         self.versionLabel = versionLabel
@@ -89,15 +91,15 @@ class IncidentsViewController: UIViewController, ActiveIncidentsViewDelegate, As
         tableView.delegate = self
         tableView.refreshControl = refreshControl
         tableView.register(IncidentTableViewCell.self, forCellReuseIdentifier: "Incident")
-        view.addSubview(tableView)
+        mainView.addSubview(tableView)
         NSLayoutConstraint.activate([
-            tableView.leadingAnchor.constraint(equalTo: sidebarTableView.trailingAnchor),
-            tableView.widthAnchor.constraint(equalTo: view.widthAnchor),
-            tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+            tableView.topAnchor.constraint(equalTo: mainView.topAnchor),
+            tableView.leftAnchor.constraint(equalTo: mainView.leftAnchor),
+            tableView.rightAnchor.constraint(equalTo: mainView.rightAnchor),
+            tableView.bottomAnchor.constraint(equalTo: mainView.bottomAnchor)
         ])
         self.tableView = tableView
 
-        var eventView: UIView?
         if let eventId = eventId, let event = AppRealm.open().object(ofType: Event.self, forPrimaryKey: eventId) {
             // start fetching event to get venue, region, and facilities, if any
             AppRealm.getEvent(id: eventId) { _ in
@@ -111,16 +113,6 @@ class IncidentsViewController: UIViewController, ActiveIncidentsViewDelegate, As
                 }
             }
 
-            eventView = UIView()
-            eventView?.translatesAutoresizingMaskIntoConstraints = false
-            eventView?.backgroundColor = .background
-            view.addSubview(eventView!)
-            NSLayoutConstraint.activate([
-                eventView!.topAnchor.constraint(equalTo: commandHeader.bottomAnchor),
-                eventView!.leadingAnchor.constraint(equalTo: sidebarTableView.trailingAnchor),
-                eventView!.widthAnchor.constraint(equalTo: view.widthAnchor)
-            ])
-
             let eventLabel = UILabel()
             eventLabel.translatesAutoresizingMaskIntoConstraints = false
             eventLabel.text = String(format: "IncidentsViewController.event".localized, event.name ?? "")
@@ -129,12 +121,10 @@ class IncidentsViewController: UIViewController, ActiveIncidentsViewDelegate, As
             eventLabel.adjustsFontSizeToFitWidth = false
             eventLabel.font = .body14Bold
             eventLabel.textColor = .headingText
-            eventView?.addSubview(eventLabel)
+            headerView.addSubview(eventLabel)
             NSLayoutConstraint.activate([
-                eventLabel.topAnchor.constraint(equalTo: eventView!.topAnchor),
-                eventLabel.leadingAnchor.constraint(equalTo: eventView!.leadingAnchor, constant: 20),
-                eventLabel.trailingAnchor.constraint(equalTo: eventView!.trailingAnchor, constant: -20),
-                eventView!.bottomAnchor.constraint(equalTo: eventLabel.bottomAnchor, constant: 8)
+                eventLabel.leftAnchor.constraint(equalTo: contentView.leftAnchor),
+                eventLabel.rightAnchor.constraint(equalTo: contentView.rightAnchor)
             ])
             self.eventLabel = eventLabel
         } else if let routedUrl = AppSettings.routedUrl {
@@ -149,49 +139,23 @@ class IncidentsViewController: UIViewController, ActiveIncidentsViewDelegate, As
         segmentedControl.addSegment(title: "IncidentsViewController.mine".localized)
         segmentedControl.addSegment(title: "IncidentsViewController.all".localized)
         segmentedControl.addTarget(self, action: #selector(performQuery), for: .valueChanged)
-        if traitCollection.horizontalSizeClass == .regular {
-            commandHeader.stackView.insertArrangedSubview(segmentedControl, at: 1)
-            commandHeader.stackView.distribution = .fillProportionally
-            commandHeader.userButton.widthAnchor.constraint(equalTo: commandHeader.widthAnchor, multiplier: 0.25).isActive = true
-            commandHeader.searchField.widthAnchor.constraint(equalTo: commandHeader.widthAnchor, multiplier: 0.25).isActive = true
-            tableView.topAnchor.constraint(equalTo: (eventView ?? commandHeader).bottomAnchor).isActive = true
-        } else {
-            let containerView = UIView()
-            containerView.translatesAutoresizingMaskIntoConstraints = false
-            containerView.backgroundColor = .background
-            containerView.addSubview(segmentedControl)
-            view.addSubview(containerView)
-            NSLayoutConstraint.activate([
-                containerView.topAnchor.constraint(equalTo: (eventView ?? commandHeader).bottomAnchor),
-                containerView.leadingAnchor.constraint(equalTo: sidebarTableView.trailingAnchor),
-                containerView.widthAnchor.constraint(equalTo: view.widthAnchor),
-                containerView.heightAnchor.constraint(equalToConstant: 56),
-                segmentedControl.topAnchor.constraint(equalTo: containerView.topAnchor),
-                segmentedControl.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 20),
-                segmentedControl.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -20),
-                containerView.bottomAnchor.constraint(equalTo: segmentedControl.bottomAnchor),
-                tableView.topAnchor.constraint(equalTo: containerView.bottomAnchor)
-            ])
-        }
         self.segmentedControl = segmentedControl
 
-        let commandFooter = CommandFooter()
-        commandFooter.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(commandFooter)
-        NSLayoutConstraint.activate([
-            commandFooter.leadingAnchor.constraint(equalTo: tableView.leadingAnchor),
-            commandFooter.trailingAnchor.constraint(equalTo: tableView.trailingAnchor),
-            commandFooter.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-        ])
-        self.commandFooter = commandFooter
+        updateLayout()
 
-        let newButton = PRKit.Button()
-        newButton.translatesAutoresizingMaskIntoConstraints = false
-        newButton.bundleImage = "Plus24px"
-        newButton.style = .primary
-        newButton.addTarget(self, action: #selector(newPressed(_:)), for: .touchUpInside)
-        newButton.setTitle("Button.newIncident".localized, for: .normal)
-        commandFooter.addSubview(newButton)
+        let addButton = RoundButton(frame: CGRect(x: 0, y: 0, width: 94, height: 94))
+        addButton.translatesAutoresizingMaskIntoConstraints = false
+        addButton.setTitle("Button.newIncident".localized, for: .normal)
+        addButton.addTarget(self, action: #selector(newPressed(_:)), for: .touchUpInside)
+        addButton.titleOffset = CGPoint(x: 0, y: -4)
+        view.addSubview(addButton)
+        NSLayoutConstraint.activate([
+            addButton.widthAnchor.constraint(equalToConstant: 94),
+            addButton.heightAnchor.constraint(equalToConstant: 94),
+            addButton.rightAnchor.constraint(equalTo: view.rightAnchor, constant: -16),
+            addButton.bottomAnchor.constraint(equalTo: view.layoutMarginsGuide.bottomAnchor)
+        ])
+        self.addButton = addButton
 
         let activeIncidentsView = ActiveIncidentsView()
         activeIncidentsView.translatesAutoresizingMaskIntoConstraints = false
@@ -202,7 +166,7 @@ class IncidentsViewController: UIViewController, ActiveIncidentsViewDelegate, As
             activeIncidentsViewHeightConstraint,
             activeIncidentsView.leadingAnchor.constraint(equalTo: tableView.leadingAnchor),
             activeIncidentsView.trailingAnchor.constraint(equalTo: tableView.trailingAnchor),
-            activeIncidentsView.bottomAnchor.constraint(equalTo: commandFooter.topAnchor)
+            activeIncidentsView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         self.activeIncidentsView = activeIncidentsView
         self.activeIncidentsViewHeightConstraint = activeIncidentsViewHeightConstraint
@@ -219,11 +183,71 @@ class IncidentsViewController: UIViewController, ActiveIncidentsViewDelegate, As
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         var contentInset = tableView.contentInset
-        contentInset.bottom = commandFooter.frame.height + activeIncidentsViewHeightConstraint.constant + 16
+        contentInset.bottom = activeIncidentsViewHeightConstraint.constant + 16
         tableView.contentInset = contentInset
         var scrollIndicatorInsets = tableView.scrollIndicatorInsets
-        scrollIndicatorInsets.bottom = commandFooter.frame.height + activeIncidentsViewHeightConstraint.constant + 16
+        scrollIndicatorInsets.bottom = activeIncidentsViewHeightConstraint.constant + 16
         tableView.scrollIndicatorInsets = scrollIndicatorInsets
+    }
+
+    override func willTransition(to newCollection: UITraitCollection, with coordinator: any UIViewControllerTransitionCoordinator) {
+        super.willTransition(to: newCollection, with: coordinator)
+        updateLayout(for: newCollection)
+        tableView.visibleCells.forEach { ($0 as? IncidentTableViewCell)?.updateLayout(newCollection) }
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        tableView.visibleCells.forEach { ($0 as? IncidentTableViewCell)?.resizeLayout(size) }
+    }
+
+    func updateLayout(for traitCollection: UITraitCollection? = nil) {
+        let traitCollection = traitCollection ?? view.traitCollection
+
+        segmentedControl.removeFromSuperview()
+        NSLayoutConstraint.deactivate(headerConstraints)
+        headerConstraints.removeAll()
+
+        if traitCollection.horizontalSizeClass == .regular {
+            commandHeader.contentView.insertArrangedSubview(segmentedControl, at: 1)
+            commandHeader.contentView.distribution = .fill
+            headerConstraints.append(contentsOf: [
+                segmentedControl.widthAnchor.constraint(equalTo: contentView.widthAnchor, multiplier: 0.55),
+                commandHeader.searchField.widthAnchor.constraint(equalTo: commandHeader.userButton.widthAnchor)
+            ])
+            if let eventLabel {
+                headerConstraints.append(contentsOf: [
+                    eventLabel.topAnchor.constraint(equalTo: headerView.safeAreaLayoutGuide.topAnchor, constant: 16),
+                    commandHeader.topAnchor.constraint(equalTo: eventLabel.bottomAnchor, constant: -8),
+                    headerView.bottomAnchor.constraint(equalTo: commandHeader.bottomAnchor)
+                ])
+            } else {
+                headerConstraints.append(contentsOf: [
+                    commandHeader.topAnchor.constraint(equalTo: headerView.topAnchor),
+                    headerView.bottomAnchor.constraint(equalTo: commandHeader.bottomAnchor)
+                ])
+            }
+        } else {
+            commandHeader.contentView.distribution = .fillEqually
+            headerView.addSubview(segmentedControl)
+            headerConstraints.append(contentsOf: [
+                commandHeader.topAnchor.constraint(equalTo: headerView.topAnchor),
+                segmentedControl.leftAnchor.constraint(equalTo: contentView.leftAnchor),
+                segmentedControl.rightAnchor.constraint(equalTo: contentView.rightAnchor),
+                headerView.bottomAnchor.constraint(equalTo: segmentedControl.bottomAnchor, constant: 8)
+            ])
+            if let eventLabel {
+                headerConstraints.append(contentsOf: [
+                    eventLabel.topAnchor.constraint(equalTo: commandHeader.bottomAnchor),
+                    segmentedControl.topAnchor.constraint(equalTo: eventLabel.bottomAnchor, constant: 8)
+                ])
+            } else {
+                headerConstraints.append(contentsOf: [
+                    segmentedControl.topAnchor.constraint(equalTo: commandHeader.bottomAnchor)
+                ])
+            }
+        }
+        NSLayoutConstraint.activate(headerConstraints)
     }
 
     func setCommandHeaderUser(userId: String?, assignmentId: String?) {
@@ -334,19 +358,8 @@ class IncidentsViewController: UIViewController, ActiveIncidentsViewDelegate, As
         }
     }
 
-    func toggleSidebar(completion: ((Bool) -> Void)? = nil) {
-        UIView.animate(withDuration: 0.2, animations: { [weak self] in
-            if self?.sidebarTableViewLeadingConstraint.constant == 0 {
-                self?.sidebarTableViewLeadingConstraint.constant = -300
-            } else {
-                self?.sidebarTableViewLeadingConstraint.constant = 0
-            }
-            self?.view.layoutIfNeeded()
-        }, completion: completion)
-    }
-
     @objc func newPressed(_ sender: PRKit.Button) {
-        let vc = UIStoryboard(name: "Incidents", bundle: nil).instantiateViewController(withIdentifier: "Reports")
+        let vc = ReportsViewController()
         presentAnimated(vc)
     }
 
@@ -377,7 +390,7 @@ class IncidentsViewController: UIViewController, ActiveIncidentsViewDelegate, As
     // MARK: - CommandHeaderDelegate
 
     func commandHeaderDidPressUser(_ header: CommandHeader) {
-        toggleSidebar()
+        sidebarTableView.toggle()
     }
 
     // MARK: - FormFieldDelegate
@@ -426,6 +439,8 @@ class IncidentsViewController: UIViewController, ActiveIncidentsViewDelegate, As
         let cell = tableView.dequeueReusableCell(withIdentifier: "Incident", for: indexPath)
         if let cell = cell as? IncidentTableViewCell, let incident = results?[indexPath.row] {
             cell.update(from: incident)
+            cell.updateLayout()
+            cell.resizeLayout()
         }
         return cell
     }
@@ -436,19 +451,16 @@ class IncidentsViewController: UIViewController, ActiveIncidentsViewDelegate, As
         if tableView == sidebarTableView {
             switch indexPath.row {
             case 0:
-                let vc = UIStoryboard(name: "Auth", bundle: nil).instantiateViewController(withIdentifier: "Assignment")
-                if let vc = vc as? AssignmentViewController {
-                    vc.delegate = self
-                }
+                let vc = AssignmentViewController()
+                vc.delegate = self
                 present(vc, animated: true) { [weak self] in
-                    self?.toggleSidebar()
+                    self?.sidebarTableView.toggle()
                 }
             case 1:
                 AppSettings.eventId = nil
-                toggleSidebar { _ in
+                sidebarTableView.toggle { _ in
                     AppDelegate.enterEvents()
                 }
-                break
             case 2:
                 logout()
             default:

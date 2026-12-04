@@ -22,6 +22,14 @@ class SceneTabBarController: CustomTabBarController, LocationHelperDelegate {
     }
 
     override func viewDidLoad() {
+        viewControllers = [
+            TriageViewController(),
+            ReportsViewController(),
+            RespondersViewController(),
+            TransportViewController(),
+            ReunifyViewController()
+        ]
+
         super.viewDidLoad()
 
         let realm = AppRealm.open()
@@ -67,20 +75,6 @@ class SceneTabBarController: CustomTabBarController, LocationHelperDelegate {
         case .error(let error):
             presentAlert(error: error)
         }
-    }
-
-    override func prepare(for segue: UIStoryboardSegue, sender: Any?) {
-        print(segue)
-    }
-
-    // MARK: - CustomTabBarDelegate
-
-    override func customTabBar(_ tabBar: CustomTabBar, didPress button: UIButton) {
-        let vc = UIStoryboard(name: "Incidents", bundle: nil).instantiateViewController(withIdentifier: "Scan")
-        if let vc = vc as? ScanViewController {
-            vc.incident = results?.first?.incident.first
-        }
-        presentAnimated(vc)
     }
 
     // MARK: - LocationHelperDelegate
