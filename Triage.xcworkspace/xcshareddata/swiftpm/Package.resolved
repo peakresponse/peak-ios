@@ -159,8 +159,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/peakresponse/peak-ios-prkit.git",
       "state" : {
-        "branch" : "iphone-duo",
-        "revision" : "7e7610c4cd904389209bf5e93a851f5dee97866d"
+        "branch" : "dev",
+        "revision" : "37a56512b5d833066fa0de538c05fcd30a87562b"
       }
     },
     {

@@ -147,6 +147,7 @@ class IncidentsViewController: BaseViewController, ActiveIncidentsViewDelegate, 
         addButton.translatesAutoresizingMaskIntoConstraints = false
         addButton.setTitle("Button.newIncident".localized, for: .normal)
         addButton.addTarget(self, action: #selector(newPressed(_:)), for: .touchUpInside)
+        addButton.titleOffset = CGPoint(x: 0, y: -4)
         view.addSubview(addButton)
         NSLayoutConstraint.activate([
             addButton.widthAnchor.constraint(equalToConstant: 94),
