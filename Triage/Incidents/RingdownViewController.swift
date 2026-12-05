@@ -282,6 +282,19 @@ class RingdownViewController: BaseViewController, CheckboxDelegate, FormBuilder,
         performRingdownQuery()
     }
 
+    override func keyboardWillShow(_ notification: Notification) {
+        guard let frame = notification.userInfo?["UIKeyboardFrameEndUserInfoKey"] as? CGRect, frame.height > 0 else { return }
+        hideFooter()
+        super.keyboardWillShow(notification)
+    }
+
+    override func keyboardDidHide(_ notification: Notification) {
+        super.keyboardDidHide(notification)
+        if isEditing {
+            showFooter()
+        }
+    }
+
     func performRingdownQuery() {
         if let ringdownId = report.ringdownId {
             let realm = REDRealm.open()
@@ -652,7 +665,6 @@ class RingdownViewController: BaseViewController, CheckboxDelegate, FormBuilder,
     func ringdownFacilityView(_ view: RingdownFacilityView, didChangeEta eta: String?) {
         if let eta = eta, Int(eta) != nil {
             actionButton.setTitle("Button.sendRingdown".localized, for: .normal)
-            showFooter()
             validateRingdown()
         } else {
             hideFooter()
