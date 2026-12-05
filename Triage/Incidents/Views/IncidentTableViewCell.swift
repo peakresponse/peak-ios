@@ -160,12 +160,12 @@ class IncidentTableViewCell: UITableViewCell {
         ])
 
         updateLayout()
-        resizeLayout()
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        updateLayout()
-        resizeLayout()
+        if previousTraitCollection?.horizontalSizeClass != traitCollection.horizontalSizeClass {
+            updateLayout()
+        }
     }
 
     func update(from incident: Incident) {
@@ -193,9 +193,9 @@ class IncidentTableViewCell: UITableViewCell {
         reportsCount = incident.reportsCount
     }
 
-    func updateLayout(_ traitCollection: UITraitCollection? = nil) {
+    // swiftlint:disable:next function_body_length
+    func updateLayout(traitCollection: UITraitCollection? = nil, size: CGSize? = nil) {
         let traitCollection = traitCollection ?? self.traitCollection
-        guard traitCollection.horizontalSizeClass != layoutTraitCollection?.horizontalSizeClass else { return }
         layoutTraitCollection = traitCollection
 
         NSLayoutConstraint.deactivate(layoutConstraints)
@@ -223,10 +223,9 @@ class IncidentTableViewCell: UITableViewCell {
         } else {
             let containerViewWidthConstraint = containerView.widthAnchor.constraint(equalToConstant: 860)
             containerViewWidthConstraint.priority = .defaultHigh
-            numberWidthConstraint = numberLabel.widthAnchor.constraint(equalToConstant: 190)
-            addressLeftConstraint = addressLabel.leftAnchor.constraint(equalTo: containerView.leftAnchor, constant: 200)
-            addressWidthConstraint = addressLabel.widthAnchor.constraint(equalToConstant: 250)
-            dateLeftConstraint = dateLabel.leftAnchor.constraint(equalTo: containerView.leftAnchor, constant: 460)
+            numberWidthConstraint = numberLabel.widthAnchor.constraint(equalToConstant: 220)
+            addressLeftConstraint = addressLabel.leftAnchor.constraint(equalTo: containerView.leftAnchor, constant: 260)
+            addressWidthConstraint = addressLabel.widthAnchor.constraint(equalToConstant: 280)
             layoutConstraints.append(contentsOf: [
                 containerView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 22),
                 containerView.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
@@ -239,34 +238,33 @@ class IncidentTableViewCell: UITableViewCell {
                 numberWidthConstraint,
                 addressLabel.topAnchor.constraint(equalTo: containerView.topAnchor),
                 addressLeftConstraint,
-                addressWidthConstraint,
-                dateLabel.topAnchor.constraint(equalTo: containerView.topAnchor),
-                dateLeftConstraint,
-                timeLabel.topAnchor.constraint(equalTo: dateLabel.bottomAnchor),
-                timeLabel.leftAnchor.constraint(equalTo: dateLabel.leftAnchor),
-                containerView.bottomAnchor.constraint(greaterThanOrEqualTo: numberLabel.bottomAnchor),
-                containerView.bottomAnchor.constraint(greaterThanOrEqualTo: addressLabel.bottomAnchor),
-                containerView.bottomAnchor.constraint(greaterThanOrEqualTo: dateLabel.bottomAnchor),
-                containerView.bottomAnchor.constraint(greaterThanOrEqualTo: timeLabel.bottomAnchor)
+                addressWidthConstraint
             ])
+            let size = size ?? screen?.bounds.size ?? CGSize(width: 0, height: 1)
+            if size.width < size.height {
+                dateLeftConstraint = nil
+                layoutConstraints.append(contentsOf: [
+                    dateLabel.topAnchor.constraint(equalTo: addressLabel.bottomAnchor),
+                    dateLabel.leftAnchor.constraint(equalTo: addressLabel.leftAnchor),
+                    timeLabel.firstBaselineAnchor.constraint(equalTo: dateLabel.firstBaselineAnchor),
+                    timeLabel.leftAnchor.constraint(equalTo: dateLabel.rightAnchor, constant: 10),
+                    containerView.bottomAnchor.constraint(equalTo: dateLabel.bottomAnchor)
+                ])
+            } else {
+                dateLeftConstraint = dateLabel.leftAnchor.constraint(equalTo: containerView.leftAnchor, constant: 580)
+                layoutConstraints.append(contentsOf: [
+                    dateLabel.topAnchor.constraint(equalTo: containerView.topAnchor),
+                    dateLeftConstraint,
+                    timeLabel.topAnchor.constraint(equalTo: dateLabel.bottomAnchor),
+                    timeLabel.leftAnchor.constraint(equalTo: dateLabel.leftAnchor),
+                    containerView.bottomAnchor.constraint(greaterThanOrEqualTo: numberLabel.bottomAnchor),
+                    containerView.bottomAnchor.constraint(greaterThanOrEqualTo: addressLabel.bottomAnchor),
+                    containerView.bottomAnchor.constraint(greaterThanOrEqualTo: dateLabel.bottomAnchor),
+                    containerView.bottomAnchor.constraint(greaterThanOrEqualTo: timeLabel.bottomAnchor)
+                ])
+            }
         }
 
         NSLayoutConstraint.activate(layoutConstraints)
-    }
-
-    func resizeLayout(_ size: CGSize? = nil) {
-        guard layoutTraitCollection?.horizontalSizeClass == .regular else { return }
-        guard let size = size ?? screen?.bounds.size else { return }
-        if size.width < size.height {
-            numberWidthConstraint.constant = 190
-            addressLeftConstraint.constant = 200
-            addressWidthConstraint.constant = 250
-            dateLeftConstraint.constant = 460
-        } else {
-            numberWidthConstraint.constant = 220
-            addressLeftConstraint.constant = 260
-            addressWidthConstraint.constant = 280
-            dateLeftConstraint.constant = 580
-        }
     }
 }
