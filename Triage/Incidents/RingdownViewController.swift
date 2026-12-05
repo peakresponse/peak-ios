@@ -283,7 +283,6 @@ class RingdownViewController: BaseViewController, CheckboxDelegate, FormBuilder,
     }
 
     override func keyboardWillShow(_ notification: Notification) {
-        guard let frame = notification.userInfo?["UIKeyboardFrameEndUserInfoKey"] as? CGRect, frame.height > 0 else { return }
         hideFooter()
         super.keyboardWillShow(notification)
     }

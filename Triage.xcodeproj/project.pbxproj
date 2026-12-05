@@ -102,7 +102,6 @@
 		458CA0CF278527FC0065F324 /* ReportsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 458CA0CE278527FC0065F324 /* ReportsViewController.swift */; };
 		458CA0D1278673C70065F324 /* ReportCollectionViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 458CA0D0278673C70065F324 /* ReportCollectionViewCell.swift */; };
 		458CA0D52788EBD90065F324 /* ReportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 458CA0D42788EBD90065F324 /* ReportTests.swift */; };
-		45917FF7254E1FB1002E03E7 /* UIResponder+Extensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45917FF6254E1FB1002E03E7 /* UIResponder+Extensions.swift */; };
 		45917FFF25512DDF002E03E7 /* BaseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45917FFE25512DDF002E03E7 /* BaseTests.swift */; };
 		4591A1D72EF87ED80007719A /* RtcBasic in Frameworks */ = {isa = PBXBuildFile; productRef = 4591A1D62EF87ED80007719A /* RtcBasic */; };
 		4591A1DA2EF880300007719A /* AgoraRTM in Frameworks */ = {isa = PBXBuildFile; productRef = 4591A1D92EF880300007719A /* AgoraRTM */; };
@@ -313,7 +312,6 @@
 		458CA0CE278527FC0065F324 /* ReportsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportsViewController.swift; sourceTree = "<group>"; };
 		458CA0D0278673C70065F324 /* ReportCollectionViewCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportCollectionViewCell.swift; sourceTree = "<group>"; };
 		458CA0D42788EBD90065F324 /* ReportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportTests.swift; sourceTree = "<group>"; };
-		45917FF6254E1FB1002E03E7 /* UIResponder+Extensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIResponder+Extensions.swift"; sourceTree = "<group>"; };
 		45917FFE25512DDF002E03E7 /* BaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaseTests.swift; sourceTree = "<group>"; };
 		45966D112C71673D005F1762 /* NemsisNegativesKeyboardSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NemsisNegativesKeyboardSource.swift; sourceTree = "<group>"; };
 		45994121261BDE4D0062D141 /* InterstitialViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterstitialViewController.swift; sourceTree = "<group>"; };
@@ -550,7 +548,6 @@
 				454F9C9F28D3B09F009F7115 /* NSObjectExtensions.swift */,
 				45F2190524E5ED100046A39B /* UIBarButtonItem+Extensions.swift */,
 				45E35A3B24F09B84005A8059 /* UIButton+Extensions.swift */,
-				45917FF6254E1FB1002E03E7 /* UIResponder+Extensions.swift */,
 				4566F05E236CD57400A04C75 /* UIViewController+Extensions.swift */,
 				4572BA8E237DE45400958A77 /* URL+Extensions.swift */,
 				454A020A2589E48A00B83D36 /* WebSocket+Extensions.swift */,
@@ -905,7 +902,6 @@
 				45C757E22734B00000386F07 /* ReportViewController.swift in Sources */,
 				45150BCE270511C30085132C /* AuthViewController.swift in Sources */,
 				455958CB2B893587005962F5 /* ResponderViewController.swift in Sources */,
-				45917FF7254E1FB1002E03E7 /* UIResponder+Extensions.swift in Sources */,
 				456F04FA27ACAA47000CEE42 /* Report+Parser.swift in Sources */,
 				45F7BAD4273AEC3D00FBD31F /* Vital.swift in Sources */,
 				4566F07C236D4AC600A04C75 /* HorizontalRuleView.swift in Sources */,

@@ -56,10 +56,6 @@ class ScanViewController: BaseViewController, AVCaptureVideoDataOutputSampleBuff
         super.init(coder: coder)
     }
 
-    deinit {
-        removeKeyboardListener()
-    }
-
     override func viewDidLoad() {
         super.viewDidLoad()
 
@@ -150,7 +146,6 @@ class ScanViewController: BaseViewController, AVCaptureVideoDataOutputSampleBuff
         self.pinField = pinField
 
         updateLayout()
-        addKeyboardListener()
 
         let formInputAccessoryView = FormInputAccessoryView(rootView: view)
         pinField.inputAccessoryView = formInputAccessoryView
@@ -218,7 +213,7 @@ class ScanViewController: BaseViewController, AVCaptureVideoDataOutputSampleBuff
         stop()
     }
 
-    @objc override func keyboardWillShow(_ notification: NSNotification) {
+    @objc override func keyboardWillShow(_ notification: Notification) {
         if let pinFieldFrame = pinField.superview?.convert(pinField.frame, to: nil),
             let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect {
             if keyboardFrame.minY < pinFieldFrame.maxY {
@@ -230,9 +225,11 @@ class ScanViewController: BaseViewController, AVCaptureVideoDataOutputSampleBuff
                 }
             }
         }
+        super.keyboardWillShow(notification)
     }
 
-    @objc override func keyboardWillHide(_ notification: NSNotification) {
+    @objc override func keyboardWillHide(_ notification: Notification) {
+        super.keyboardWillHide(notification)
         UIView.animate(withDuration: notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? TimeInterval ?? 0.25) {
             var bounds = self.view.bounds
             bounds.origin.y = 0
