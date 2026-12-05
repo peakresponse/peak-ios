@@ -56,10 +56,6 @@ class ScanViewController: BaseViewController, AVCaptureVideoDataOutputSampleBuff
         super.init(coder: coder)
     }
 
-    deinit {
-        removeKeyboardListener()
-    }
-
     override func viewDidLoad() {
         super.viewDidLoad()
 
@@ -150,7 +146,6 @@ class ScanViewController: BaseViewController, AVCaptureVideoDataOutputSampleBuff
         self.pinField = pinField
 
         updateLayout()
-        addKeyboardListener()
 
         let formInputAccessoryView = FormInputAccessoryView(rootView: view)
         pinField.inputAccessoryView = formInputAccessoryView

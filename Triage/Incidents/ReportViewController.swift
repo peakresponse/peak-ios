@@ -467,7 +467,6 @@ class ReportViewController: BaseViewController, FormBuilder, FormViewControllerD
     }
 
     override func keyboardWillShow(_ notification: Notification) {
-        guard let frame = notification.userInfo?["UIKeyboardFrameEndUserInfoKey"] as? CGRect, frame.height > 0 else { return }
         if !isKeyboardShowing {
             recordButton.isHidden = true
         }
