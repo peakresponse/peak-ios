@@ -86,7 +86,7 @@ class LicenseScanViewController: BaseViewController, AVCaptureVideoDataOutputSam
         ])
         self.cameraLabel = cameraLabel
 
-        let cameraView = UIView()
+        let cameraView = LicenseScanCameraView()
         cameraView.translatesAutoresizingMaskIntoConstraints = false
         cameraView.backgroundColor = .black
         contentView.addSubview(cameraView)

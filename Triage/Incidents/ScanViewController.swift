@@ -30,7 +30,8 @@ class ScanCameraView: UIView {
 }
 
 // swiftlint:disable:next type_body_length
-class ScanViewController: BaseViewController, AVCaptureVideoDataOutputSampleBufferDelegate, LocationHelperDelegate, PRKit.FormFieldDelegate {
+class ScanViewController: BaseViewController, AVCaptureVideoDataOutputSampleBufferDelegate,
+                          LocationHelperDelegate, PRKit.FormFieldDelegate {
     weak var commandHeader: CommandHeader!
     weak var cameraLabel: UILabel!
     weak var cameraView: UIView!
@@ -90,7 +91,7 @@ class ScanViewController: BaseViewController, AVCaptureVideoDataOutputSampleBuff
         ])
         self.cameraLabel = cameraLabel
 
-        let cameraView = UIView()
+        let cameraView = ScanCameraView()
         cameraView.translatesAutoresizingMaskIntoConstraints = false
         cameraView.backgroundColor = .black
         contentView.addSubview(cameraView)
