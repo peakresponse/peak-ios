@@ -1,297 +1,42 @@
 //
-//  ScanViewController.swift
+//  LicenseScanViewController.swift
 //  Triage
 //
 //  Created by Francis Li on 11/2/19.
 //  Copyright © 2019 Francis Li. All rights reserved.
 //
 
-import AVFoundation
-import CoreLocation
 import MLKitBarcodeScanning
-import MLKitVision
-import PRKit
-internal import RealmSwift
 import UIKit
-
-class LicenseScanCameraView: UIView {
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        if let sublayers = layer.sublayers {
-            for layer in sublayers {
-                layer.frame = bounds
-            }
-        }
-    }
-}
 
 @objc protocol LicenseScanViewControllerDelegate {
     @objc optional func licenseScanViewController(_ vc: LicenseScanViewController, didScan license: BarcodeDriverLicense)
 }
 
-class LicenseScanViewController: BaseViewController, AVCaptureVideoDataOutputSampleBufferDelegate {
-    weak var commandHeader: CommandHeader!
-    weak var cameraLabel: UILabel!
-    weak var cameraView: UIView!
-    var cameraViewConstraints: [NSLayoutConstraint] = []
-
+class LicenseScanViewController: BarcodeScannerViewController {
     weak var delegate: LicenseScanViewControllerDelegate?
 
-    var captureSession = AVCaptureSession()
-    var videoPreviewLayer: AVCaptureVideoPreviewLayer?
-
-    var barcodeScanner: BarcodeScanner!
-
-    var incident: Incident?
-
-    override init() {
-        super.init()
-        isModalInPresentation = true
+    override var leftBarButtonTitle: String {
+        return "Button.cancel".localized
     }
 
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
+    override var cameraLabelText: String {
+        return "LicenseScanViewController.scanBarcode".localized
     }
 
-    override func viewDidLoad() {
-        super.viewDidLoad()
-
-        view.backgroundColor = .background
-
-        let commandHeader = CommandHeader()
-        commandHeader.translatesAutoresizingMaskIntoConstraints = false
-        commandHeader.preservesSuperviewLayoutMargins = true
-        headerView.addSubview(commandHeader)
-        NSLayoutConstraint.activate([
-            commandHeader.topAnchor.constraint(equalTo: headerView.topAnchor),
-            commandHeader.leftAnchor.constraint(equalTo: headerView.leftAnchor),
-            commandHeader.rightAnchor.constraint(equalTo: headerView.rightAnchor),
-            commandHeader.contentView.leftAnchor.constraint(equalTo: contentView.leftAnchor),
-            commandHeader.contentView.rightAnchor.constraint(equalTo: contentView.rightAnchor),
-            headerView.bottomAnchor.constraint(equalTo: commandHeader.bottomAnchor)
-        ])
-        self.commandHeader = commandHeader
-
-        commandHeader.leftBarButtonItem = UIBarButtonItem(title: "Button.cancel".localized, style: .done, target: self, action: #selector(dismissAnimated))
-
-        let cameraLabel = UILabel()
-        cameraLabel.translatesAutoresizingMaskIntoConstraints = false
-        cameraLabel.textColor = .text
-        cameraLabel.font = .h4SemiBold
-        cameraLabel.text = "LicenseScanViewController.scanBarcode".localized
-        contentView.addSubview(cameraLabel)
-        NSLayoutConstraint.activate([
-            cameraLabel.topAnchor.constraint(equalTo: contentView.topAnchor),
-            cameraLabel.centerXAnchor.constraint(equalTo: contentView.centerXAnchor)
-        ])
-        self.cameraLabel = cameraLabel
-
-        let cameraView = LicenseScanCameraView()
-        cameraView.translatesAutoresizingMaskIntoConstraints = false
-        cameraView.backgroundColor = .black
-        contentView.addSubview(cameraView)
-        NSLayoutConstraint.activate([
-            cameraView.topAnchor.constraint(equalTo: cameraLabel.bottomAnchor, constant: 7),
-            cameraView.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
-            cameraView.heightAnchor.constraint(equalTo: cameraView.widthAnchor, multiplier: 1.0)
-        ])
-        self.cameraView = cameraView
-
-        updateLayout()
-        setupCamera()
+    override var barcodeFormats: BarcodeFormat {
+        return [.PDF417]
     }
 
-    override func willTransition(to newCollection: UITraitCollection, with coordinator: any UIViewControllerTransitionCoordinator) {
-        updateLayout(newCollection)
-    }
+    // MARK: - CameraViewController
 
-    func updateLayout(_ traitCollection: UITraitCollection? = nil) {
-        let traitCollection = traitCollection ?? self.traitCollection
-        NSLayoutConstraint.deactivate(cameraViewConstraints)
-        cameraViewConstraints.removeAll()
-        if traitCollection.horizontalSizeClass == .regular {
-            cameraViewConstraints.append(contentsOf: [
-                cameraView.widthAnchor.constraint(equalTo: contentView.widthAnchor, multiplier: 0.5)
-            ])
-        } else {
-            cameraViewConstraints.append(contentsOf: [
-                cameraView.widthAnchor.constraint(equalTo: contentView.widthAnchor, multiplier: 1)
-            ])
-        }
-        NSLayoutConstraint.activate(cameraViewConstraints)
-    }
-
-    func start() {
-        // re-enable camera
-        if videoPreviewLayer != nil {
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                self?.captureSession.startRunning()
+    override func handleScannedBarcodes(_ barcodes: [Barcode]) {
+        if let barcode = barcodes.first, let license = barcode.driverLicense {
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.delegate?.licenseScanViewController?(self, didScan: license)
+                self.delegate = nil
             }
-            MotionHelper.instance.startDeviceMotionUpdates()
-        }
-    }
-
-    func stop() {
-        // disable camera, if running
-        if videoPreviewLayer != nil {
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                self?.captureSession.stopRunning()
-            }
-            MotionHelper.instance.stopDeviceMotionUpdates()
-        }
-    }
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        start()
-    }
-
-    override func didPresentAnimated() {
-        super.didPresentAnimated()
-        stop()
-    }
-
-    override func didDismissPresentation() {
-        super.didDismissPresentation()
-        start()
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        stop()
-    }
-
-    private func setupCamera() {
-        // Get the back-facing camera for capturing videos
-        var zoomFactor: CGFloat = 1.0
-        var captureDevice: AVCaptureDevice!
-        captureDevice = AVCaptureDevice.default(.builtInTripleCamera, for: .video, position: .back)
-        if captureDevice == nil {
-            captureDevice = AVCaptureDevice.default(.builtInDualWideCamera, for: .video, position: .back)
-            if captureDevice != nil {
-                zoomFactor = 2.0
-            }
-        }
-        if captureDevice == nil {
-            captureDevice = AVCaptureDevice.default(.builtInUltraWideCamera, for: .video, position: .back)
-        }
-        if captureDevice == nil {
-            captureDevice = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
-        }
-        if captureDevice == nil {
-            captureDevice = AVCaptureDevice.default(for: .video)
-        }
-        guard captureDevice != nil else {
-            print("Failed to get the camera device")
-            return
-        }
-        // Create a barcode scanner.
-        let barcodeOptions = BarcodeScannerOptions(formats: [BarcodeFormat.PDF417])
-        barcodeScanner = BarcodeScanner.barcodeScanner(options: barcodeOptions)
-        do {
-            // Get an instance of the AVCaptureDeviceInput class using the previous device object.
-            let input = try AVCaptureDeviceInput(device: captureDevice)
-            // Set the input device on the capture session.
-            captureSession.addInput(input)
-            // Output video frames for MLKit analysis
-            let output = AVCaptureVideoDataOutput()
-            output.videoSettings = [(kCVPixelBufferPixelFormatTypeKey as String): kCVPixelFormatType_32BGRA]
-            output.alwaysDiscardsLateVideoFrames = true
-            let outputQueue = DispatchQueue(label: "net.peakresponse.Triage.VideoDataOutputQueue")
-            output.setSampleBufferDelegate(self, queue: outputQueue)
-            captureSession.addOutput(output)
-            // Initialize the video preview layer and add it as a sublayer to the viewPreview view's layer.
-            videoPreviewLayer = AVCaptureVideoPreviewLayer(session: captureSession)
-            videoPreviewLayer?.videoGravity = AVLayerVideoGravity.resizeAspectFill
-            cameraView.layer.addSublayer(videoPreviewLayer!)
-            // Start video capture, ideally with ~2 megapixels of image data
-            if captureSession.canSetSessionPreset(.hd1920x1080) {
-                captureSession.sessionPreset = .hd1920x1080
-            }
-            if zoomFactor > 1.0 {
-                do {
-                    try captureDevice.lockForConfiguration()
-                    captureDevice.videoZoomFactor = zoomFactor
-                    captureDevice.unlockForConfiguration()
-                } catch {
-                    // no-op
-                    print("Unable to set zoom factor", zoomFactor)
-                }
-            }
-            start()
-        } catch {
-            print(error)
-        }
-    }
-
-    func currentUIOrientation() -> UIDeviceOrientation {
-        let deviceOrientation = { () -> UIDeviceOrientation in
-            switch UIApplication.shared.statusBarOrientation {
-            case .landscapeLeft:
-                return .landscapeRight
-            case .landscapeRight:
-                return .landscapeLeft
-            case .portraitUpsideDown:
-                return .portraitUpsideDown
-            case .portrait, .unknown:
-                return .portrait
-            @unknown default:
-                fatalError()
-            }
-        }
-        guard Thread.isMainThread else {
-            var currentOrientation: UIDeviceOrientation = .portrait
-            DispatchQueue.main.sync {
-                currentOrientation = deviceOrientation()
-            }
-            return currentOrientation
-        }
-        return deviceOrientation()
-    }
-
-    func imageOrientation(fromDevicePosition devicePosition: AVCaptureDevice.Position = .back) -> UIImage.Orientation {
-        var deviceOrientation = UIDevice.current.orientation
-        if deviceOrientation == .faceDown || deviceOrientation == .faceUp || deviceOrientation == .unknown {
-            deviceOrientation = currentUIOrientation()
-        }
-        switch deviceOrientation {
-        case .portrait:
-          return devicePosition == .front ? .leftMirrored : .right
-        case .landscapeLeft:
-          return devicePosition == .front ? .downMirrored : .up
-        case .portraitUpsideDown:
-          return devicePosition == .front ? .rightMirrored : .left
-        case .landscapeRight:
-          return devicePosition == .front ? .upMirrored : .down
-        case .faceDown, .faceUp, .unknown:
-          return .up
-        @unknown default:
-          fatalError()
-        }
-    }
-
-    // MARK: - AVCaptureVideoDataOutputSampleBufferDelegate
-
-    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        guard let inputImage = MLImage(sampleBuffer: sampleBuffer) else {
-          print("Failed to create MLImage from sample buffer.")
-          return
-        }
-        let orientation = imageOrientation(fromDevicePosition: .back)
-        inputImage.orientation = orientation
-
-        var barcodes: [Barcode] = []
-        do {
-            barcodes = try barcodeScanner.results(in: inputImage)
-            if let barcode = barcodes.first, let license = barcode.driverLicense {
-                DispatchQueue.main.async { [weak self] in
-                    guard let self = self else { return }
-                    self.delegate?.licenseScanViewController?(self, didScan: license)
-                    self.delegate = nil
-                }
-            }
-        } catch let error {
-            print("Failed to scan barcodes with error: \(error.localizedDescription).")
         }
     }
 }

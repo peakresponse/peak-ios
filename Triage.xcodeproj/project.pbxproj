@@ -171,6 +171,7 @@
 		45E934E82B9B7DBC007164AC /* TransportCartReportField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45E934E72B9B7DBC007164AC /* TransportCartReportField.swift */; };
 		45EED6A33065E03A00168C33 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45EED6A23065E03500168C33 /* SceneDelegate.swift */; };
 		45EF91CA2DAEEDA700563A0A /* ICD10Kit in Frameworks */ = {isa = PBXBuildFile; productRef = 45EF91C92DAEEDA700563A0A /* ICD10Kit */; };
+		45F1B30030C6008700FF8898 /* BarcodeScannerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45F1B2FF30C6008700FF8898 /* BarcodeScannerViewController.swift */; };
 		45F2190624E5ED100046A39B /* UIBarButtonItem+Extensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45F2190524E5ED100046A39B /* UIBarButtonItem+Extensions.swift */; };
 		45F7BAC22739E37300FBD31F /* Report.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45F7BAC12739E37300FBD31F /* Report.swift */; };
 		45F7BAC4273AEBE100FBD31F /* Response.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45F7BAC3273AEBE100FBD31F /* Response.swift */; };
@@ -368,6 +369,7 @@
 		45E35A3B24F09B84005A8059 /* UIButton+Extensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIButton+Extensions.swift"; sourceTree = "<group>"; };
 		45E934E72B9B7DBC007164AC /* TransportCartReportField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransportCartReportField.swift; sourceTree = "<group>"; };
 		45EED6A23065E03500168C33 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		45F1B2FF30C6008700FF8898 /* BarcodeScannerViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarcodeScannerViewController.swift; sourceTree = "<group>"; };
 		45F2190524E5ED100046A39B /* UIBarButtonItem+Extensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIBarButtonItem+Extensions.swift"; sourceTree = "<group>"; };
 		45F7BAC12739E37300FBD31F /* Report.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Report.swift; sourceTree = "<group>"; };
 		45F7BAC3273AEBE100FBD31F /* Response.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Response.swift; sourceTree = "<group>"; };
@@ -645,6 +647,7 @@
 			children = (
 				45C757CE272CB9CC00386F07 /* Views */,
 				45A5AD8F2C66DB10007F63AE /* ActiveIncidentsViewController.swift */,
+				45F1B2FF30C6008700FF8898 /* BarcodeScannerViewController.swift */,
 				457CC7732EE25E39002B6194 /* CallViewController.swift */,
 				45AE959E2EB7DF4E006933AC /* CallFacilitiesViewController.swift */,
 				455588202DC9370700EA21A9 /* EventsViewController.swift */,
@@ -992,6 +995,7 @@
 				451F9DCC291ED0C500B5E73A /* ImageView.swift in Sources */,
 				458CA0C6276950290065F324 /* NemsisComboKeyboard.swift in Sources */,
 				45C207E22BA0D2B900150184 /* TransportCartFacilityField.swift in Sources */,
+				45F1B30030C6008700FF8898 /* BarcodeScannerViewController.swift in Sources */,
 				45E12169282B341200D8DDBE /* TriageHeaderCell.swift in Sources */,
 				45C207D82B9BAB7E00150184 /* RegionFacility.swift in Sources */,
 				454F9CA828D3E278009F7115 /* FormViewController.swift in Sources */,
