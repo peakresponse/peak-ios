@@ -88,7 +88,7 @@ class ReportViewController: BaseViewController, FormBuilder, FormViewControllerD
         view.addSubview(recordButton)
         NSLayoutConstraint.activate([
             recordButton.rightAnchor.constraint(equalTo: view.rightAnchor, constant: -16),
-            recordButton.bottomAnchor.constraint(equalTo: view.layoutMarginsGuide.bottomAnchor)
+            recordButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16)
         ])
         self.recordButton = recordButton
 
